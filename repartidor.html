@@ -1,0 +1,172 @@
+```html
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <title>App Repartidor</title>
+    <style>
+        body { font-family: 'Segoe UI', Arial, sans-serif; background: #141418; color: #fff; margin: 0; padding: 15px; display: flex; justify-content: center; }
+        .app { width: 100%; max-width: 420px; background: #22222a; padding: 20px; border-radius: 18px; box-shadow: 0 6px 20px rgba(0,0,0,0.5); }
+        h1 { color: #ffbc0d; font-size: 22px; text-align: center; margin-top: 0; }
+        input { width: 100%; padding: 12px; margin: 8px 0; border-radius: 8px; border: none; font-size: 16px; box-sizing: border-box; }
+        .btn { display: block; width: 100%; padding: 14px; border: none; border-radius: 10px; font-size: 16px; font-weight: bold; cursor: pointer; text-align: center; text-decoration: none; margin-top: 10px; box-sizing: border-box; }
+        .btn-amarillo { background: #ffbc0d; color: #000; }
+        .btn-azul { background: #1976d2; color: white; }
+        .btn-naranja { background: #ef6c00; color: white; }
+        .btn-verde { background: #2e7d32; color: white; }
+        .billetera { display: flex; justify-content: space-between; background: #2d2d38; padding: 12px; border-radius: 12px; margin-bottom: 18px; text-align: center; }
+        .billetera div { flex: 1; }
+        .billetera small { color: #aaa; font-size: 11px; display: block; }
+        .billetera strong { font-size: 16px; color: #4caf50; }
+        .tarjeta-pedido { background: #30303c; padding: 16px; border-radius: 12px; border-left: 6px solid #ffbc0d; }
+        .libre-box { text-align: center; padding: 30px 15px; background: #2a2a34; border-radius: 12px; color: #bbb; }
+    </style>
+</head>
+<body>
+
+<div class="app">
+    <div id="vista-login">
+        <h1>🛵 Ingreso Repartidor</h1>
+        <p style="text-align:center; color:#aaa; font-size:14px;">Ingresa con el usuario y clave que te dio tu administrador.</p>
+        <input type="text" id="u-user" placeholder="Tu usuario">
+        <input type="password" id="u-pass" placeholder="Tu contraseña">
+        <button class="btn btn-amarillo" onclick="ingresar()">Iniciar Turno</button>
+    </div>
+
+    <div id="vista-trabajo" style="display:none;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+            <span id="saludo-rep" style="font-weight:bold; color:#ffbc0d;"></span>
+            <button onclick="salir()" style="background:#444; color:#fff; border:none; padding:5px 10px; border-radius:6px; font-size:12px;">Salir</button>
+        </div>
+
+        <div class="billetera">
+            <div><small>PEDIDOS</small><strong id="stat-cant" style="color:#fff;">0</strong></div>
+            <div><small>ENVÍOS</small><strong id="stat-tarifas">$0</strong></div>
+            <div><small>PROPINAS</small><strong id="stat-propinas">$0</strong></div>
+            <div><small>TOTAL</small><strong id="stat-total">$0</strong></div>
+        </div>
+
+        <div id="zona-viaje"></div>
+        <div id="gps-estado" style="text-align:center; font-size:11px; color:#777; margin-top:15px;">📡 GPS activo para asignación cercana</div>
+    </div>
+</div>
+
+<script>
+    const API_URL = window.location.origin;
+    let repartidor = JSON.parse(sessionStorage.getItem("rep_datos") || "null");
+    let loop = null;
+
+    if (repartidor) iniciarPantallaTrabajo();
+
+    async function ingresar() {
+        const usuario = document.getElementById("u-user").value.trim();
+        const password = document.getElementById("u-pass").value.trim();
+
+        const res = await fetch(`${API_URL}/login/repartidor`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ usuario, password })
+        });
+
+        if (res.ok) {
+            repartidor = await res.json();
+            sessionStorage.setItem("rep_datos", JSON.stringify(repartidor));
+            iniciarPantallaTrabajo();
+        } else {
+            alert("Usuario o clave incorrectos");
+        }
+    }
+
+    function iniciarPantallaTrabajo() {
+        document.getElementById("vista-login").style.display = "none";
+        document.getElementById("vista-trabajo").style.display = "block";
+        document.getElementById("saludo-rep").innerText = `🛵 ${repartidor.nombre} (${repartidor.vehiculo})`;
+        
+        enviarUbicacionGPS();
+        actualizarTodo();
+        loop = setInterval(() => {
+            actualizarTodo();
+            enviarUbicacionGPS();
+        }, 4000);
+    }
+
+    function salir() {
+        sessionStorage.removeItem("rep_datos");
+        clearInterval(loop);
+        location.reload();
+    }
+
+    function enviarUbicacionGPS() {
+        if ("geolocation" in navigator) {
+            navigator.geolocation.getCurrentPosition(async (pos) => {
+                await fetch(`${API_URL}/repartidores/${repartidor.id}/ubicacion`, {
+                    method: "PUT",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ lat: pos.coords.latitude, lon: pos.coords.longitude })
+                });
+            });
+        }
+    }
+
+    async function actualizarTodo() {
+        const resStats = await fetch(`${API_URL}/repartidores/${repartidor.id}/resumen`);
+        const stats = await resStats.json();
+        document.getElementById("stat-cant").innerText = stats.cantidad;
+        document.getElementById("stat-tarifas").innerText = `$${stats.total_tarifas}`;
+        document.getElementById("stat-propinas").innerText = `$${stats.total_propinas}`;
+        document.getElementById("stat-total").innerText = `$${stats.total_general}`;
+
+        const resPed = await fetch(`${API_URL}/pedidos`);
+        const pedidos = await resPed.json();
+        const activo = pedidos.find(p => p.repartidor_id === repartidor.id && p.estado !== "ENTREGADO");
+
+        const zona = document.getElementById("zona-viaje");
+        if (!activo) {
+            zona.innerHTML = `
+                <div class="libre-box">
+                    <h3 style="color:#4caf50; margin-top:0;">🟢 Disponible</h3>
+                    <p>Esperando pedido cercano al local...</p>
+                </div>
+            `;
+            return;
+        }
+
+        const dirMaps = encodeURIComponent(activo.direccion_cliente + ", Buenos Aires");
+        const urlMaps = `https://www.google.com/maps/search/?api=1&query=${dirMaps}`;
+
+        let botonPaso = "";
+        if (activo.estado === "ASIGNADO") {
+            botonPaso = `<button class="btn btn-naranja" onclick="cambiarEstado('${activo.orden_id}', 'EN_LOCAL')">📍 Llegué al McDonald's</button>`;
+        } else if (activo.estado === "EN_LOCAL") {
+            botonPaso = `<button class="btn btn-amarillo" onclick="cambiarEstado('${activo.orden_id}', 'EN_CAMINO')">🍔 Retiré el Pedido</button>`;
+        } else if (activo.estado === "EN_CAMINO") {
+            botonPaso = `<button class="btn btn-verde" onclick="cambiarEstado('${activo.orden_id}', 'ENTREGADO')">✅ Confirmar Entrega al Cliente</button>`;
+        }
+
+        zona.innerHTML = `
+            <div class="tarjeta-pedido">
+                <div style="display:flex; justify-content:space-between; color:#ffbc0d; font-weight:bold;">
+                    <span>Orden #${activo.orden_id}</span>
+                    <span>${activo.estado}</span>
+                </div>
+                <p>🍔 <b>Retirar:</b> ${activo.sucursal}</p>
+                <p>🏠 <b>Entregar:</b> ${activo.direccion_cliente}</p>
+                <p>💵 <b>Ganancia:</b> $${activo.tarifa_envio} + $${activo.propina} propina</p>
+                <p style="font-size:13px; color:#ccc;">📦 ${activo.productos.join(", ")}</p>
+                
+                <a href="${urlMaps}" target="_blank" class="btn btn-azul">🗺️ Abrir Ruta en Google Maps</a>
+                ${botonPaso}
+            </div>
+        `;
+    }
+
+    async function cambiarEstado(ordenId, estado) {
+        await fetch(`${API_URL}/pedidos/${ordenId}/estado/${estado}`, { method: "PUT" });
+        actualizarTodo();
+    }
+</script>
+</body>
+</html>

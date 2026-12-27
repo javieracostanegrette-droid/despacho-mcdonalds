@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Central Operativa - Administrador</title>
+    <style>
+        body { font-family: 'Segoe UI', Arial, sans-serif; background: #f0f2f5; margin: 0; padding: 20px; }
+        .login-box { max-width: 360px; margin: 100px auto; background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.15); text-align: center; }
+        .contenedor { display: flex; gap: 20px; align-items: flex-start; }
+        .caja { background: white; padding: 20px; border-radius: 10px; box-shadow: 0 2px 6px rgba(0,0,0,0.08); flex: 1; }
+        h1 { color: #d32f2f; margin-top: 0; }
+        h2 { margin-top: 0; font-size: 18px; border-bottom: 2px solid #f0f2f5; padding-bottom: 8px; }
+        input, select { width: 100%; padding: 9px; margin: 6px 0; border: 1px solid #ccc; border-radius: 6px; box-sizing: border-box; }
+        button { padding: 10px 14px; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; }
+        .btn-rojo { background: #d32f2f; color: white; }
+        .btn-azul { background: #1976d2; color: white; }
+        .btn-verde { background: #2e7d32; color: white; }
+        .btn-naranja { background: #ef6c00; color: white; font-size: 12px; padding: 6px 10px; }
+        .pedido { border-left: 5px solid #ffbc0d; padding: 12px; margin-bottom: 12px; background: #fffdf5; border-radius: 6px; }
+        .pendiente { border-left-color: #d32f2f; background: #ffebee; }
+        .entregado { border-left-color: #2e7d32; background: #f1f8e9; opacity: 0.8; }
+        .badge { display: inline-block; padding: 3px 8px; border-radius: 12px; font-size: 12px; font-weight: bold; background: #333; color: #fff; }
+        .rep-card { padding: 10px; border-bottom: 1px solid #eee; display: flex; justify-content: space-between; align-items: center; }
+    </style>
+</head>
+<body>
+
+<div id="pantalla-login" class="login-box">
+    <h2>🔒 Acceso Administrador</h2>
+    <p style="color: #666; font-size: 14px;">Ingresa tu clave maestra para gestionar la flota y los pedidos.</p>
+    <input type="password" id="clave-input" placeholder="Clave de administrador">
+    <button class="btn-rojo" style="width: 100%; margin-top: 10px;" onclick="ingresarAdmin()">Entrar al Panel</button>
+</div>
+
+<div id="pantalla-panel" style="display: none;">
+    <div style="display: flex; justify-content: space-between; align-items: center;">
+        <h1>🍔 Central Operativa McDelivery</h1>
+        <button onclick="cerrarSesion()" style="background: #666; color: white;">Cerrar Sesión</button>
+    </div>
+
+    <div class="contenedor">
+        <div class="caja" style="max-width: 300px;">
+            <h2>➕ Nuevo Pedido Real</h2>
+            <input type="text" id="p-orden" placeholder="N° Orden (ej. MC-842)">
+            <input type="text" id="p-sucursal" value="McDonald's Recoleta">
+            <input type="text" id="p-direccion" placeholder="Dirección entrega (ej. Larrea 1240)">
+            <input type="text" id="p-productos" placeholder="Productos (ej. 2 Combos Big Mac)">
+            <input type="number" id="p-tarifa" placeholder="Tarifa envío ($)" value="2500">
+            <input type="number" id="p-propina" placeholder="Propina ($)" value="0">
+            <button class="btn-verde" style="width: 100%; margin-top: 8px;" onclick="cargarPedidoReal()">Despachar Pedido</button>
+        </div>
+
+        <div class="caja" style="flex: 1.5;">
+            <h2>📦 Pedidos en Curso e Historial (En vivo)</h2>
+            <div id="lista-pedidos"></div>
+        </div>
+
+        <div class="caja">
+            <h2>🛵 Crear Usuario Repartidor</h2>
+            <input type="text" id="r-nombre" placeholder="Nombre completo (ej. Martín Gómez)">
+            <input type="text" id="r-usuario" placeholder="Usuario acceso (ej. martin)">
+            <input type="text" id="r-pass" placeholder="Contraseña (ej. 1234)">
+            <select id="r-vehiculo">
+                <option value="Moto">Moto</option>
+                <option value="Bici">Bici</option>
+                <option value="Auto">Auto</option>
+            </select>
+            <button class="btn-azul" style="width: 100%; margin-bottom: 15px;" onclick="crearRepartidor()">Registrar Repartidor</button>
+            <h2>👥 Flota Conectada</h2>
+            <div id="lista-repartidores"></div>
+        </div>
+    </div>
+</div>
+<script>
+const API_URL = window.location.origin;
+let claveGuardada = sessionStorage.getItem("admin_clave") || "";
+let intervalo = null;
+
+if (claveGuardada) mostrarPanel();
+
+async function ingresarAdmin() {
+    const clave = document.getElementById("clave-input").value;
+    try {
+        const res = await fetch(`${API_URL}/login/admin`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ clave })
+        });
+        if (res.ok) {
+            claveGuardada = clave;
+            sessionStorage.setItem("admin_clave", clave);
+            mostrarPanel();
+        } else {
+            alert("Clave incorrecta");
+        }
+    } catch (e) {
+        alert("No se puede conectar con el servidor Python. Verifica que la ventana negra de uvicorn esté abierta.");
+    }
+}
+
+function mostrarPanel() {
+    document.getElementById("pantalla-login").style.display = "none";
+    document.getElementById("pantalla-panel").style.display = "block";
+    cargarDatos();
+    intervalo = setInterval(cargarDatos, 3000);
+}
+
+function cerrarSesion() {
+    sessionStorage.removeItem("admin_clave");
+    clearInterval(intervalo);
+    location.reload();
+}
+
+async function cargarDatos() {
+    const resRep = await fetch(`${API_URL}/repartidores`);
+    const repartidores = await resRep.json();
+    document.getElementById("lista-repartidores").innerHTML = repartidores.map(r => `
+        <div class="rep-card">
+            <div><strong>${r.nombre}</strong> (${r.vehiculo})<br><small style="color:#666;">Usuario: <b>${r.usuario}</b></small></div>
+            <span style="color: ${r.disponible ? 'green' : 'red'}; font-weight: bold;">${r.disponible ? '🟢 Libre' : '🔴 En viaje'}</span>
+        </div>
+    `).join("");
+
+    const resPed = await fetch(`${API_URL}/pedidos`);
+    const pedidos = await resPed.json();
+    document.getElementById("lista-pedidos").innerHTML = pedidos.map(p => {
+        const esEntregado = p.estado === "ENTREGADO";
+        const esPendiente = p.estado === "PENDIENTE";
+        let controlesAdmin = "";
+        if (!esEntregado) {
+            const opciones = repartidores.map(r => `<option value="${r.id}">${r.nombre} (${r.disponible ? 'Libre' : 'Ocupado'})</option>`).join("");
+            controlesAdmin = `
+                <div style="margin-top: 10px; display: flex; gap: 6px; align-items: center;">
+                    <select id="sel-${p.orden_id}" style="margin:0; padding:5px; width:auto;">${opciones}</select>
+                    <button class="btn-azul" style="padding:6px 10px; font-size:12px;" onclick="asignarManual('${p.orden_id}')">Asignar / Cambiar</button>
+                    ${p.repartidor_id ? `<button class="btn-naranja" onclick="quitarPedido('${p.orden_id}')">Quitar pedido</button>` : ''}
+                </div>`;
+        }
+        return `
+            <div class="pedido ${esEntregado ? 'entregado' : ''} ${esPendiente ? 'pendiente' : ''}">
+                <div style="display:flex; justify-content:space-between;"><strong>Orden #${p.orden_id}</strong><span class="badge">${p.estado}</span></div>
+                <small style="color:#555;">Ingresó: ${p.hora_creacion} ${p.hora_entrega ? '| Entregado: ' + p.hora_entrega : ''}</small><br>
+                📍 <b>Retiro:</b> ${p.sucursal}<br>🏠 <b>Entrega:</b> ${p.direccion_cliente}<br>
+                💵 <b>Viaje:</b> $${p.tarifa_envio} | <b>Propina:</b> $${p.propina}<br>
+                🛵 <b>Repartidor:</b> ${p.repartidor_nombre || "⚠️ Sin asignar"}
+                ${controlesAdmin}
+            </div>`;
+    }).join("");
+}
+
+async function cargarPedidoReal() {
+    const orden_id = document.getElementById("p-orden").value.trim();
+    const sucursal = document.getElementById("p-sucursal").value.trim();
+    const direccion_cliente = document.getElementById("p-direccion").value.trim();
+    const prodTexto = document.getElementById("p-productos").value.trim();
+    const tarifa_envio = parseFloat(document.getElementById("p-tarifa").value) || 0;
+    const propina = parseFloat(document.getElementById("p-propina").value) || 0;
+    if (!orden_id || !direccion_cliente) return alert("Completa el N° de orden y la dirección");
+
+    const res = await fetch(`${API_URL}/webhook/mcdonalds`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orden_id, sucursal, direccion_cliente, productos: prodTexto ? [prodTexto] : ["Pedido McDelivery"], tarifa_envio, propina })
+    });
+    if (res.ok) {
+        document.getElementById("p-orden").value = "";
+        document.getElementById("p-direccion").value = "";
+        document.getElementById("p-productos").value = "";
+        cargarDatos();
+    } else {
+        const err = await res.json();
+        alert(err.detail);
+    }
+}
+
+async function crearRepartidor() {
+    const nombre = document.getElementById("r-nombre").value.trim();
+    const usuario = document.getElementById("r-usuario").value.trim();
+    const password = document.getElementById("r-pass").value.trim();
+    const vehiculo = document.getElementById("r-vehiculo").value;
+    if (!nombre || !usuario || !password) return alert("Completa todos los datos del repartidor");
+
+    const res = await fetch(`${API_URL}/repartidores`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ clave_admin: claveGuardada, nombre, usuario, password, vehiculo })
+    });
+    if (res.ok) {
+        alert("Repartidor creado con éxito");
+        document.getElementById("r-nombre").value = "";
+        document.getElementById("r-usuario").value = "";
+        document.getElementById("r-pass").value = "";
+        cargarDatos();
+    } else {
+        const err = await res.json();
+        alert(err.detail);
+    }
+}
+
+async function asignarManual(ordenId) {
+    const repId = document.getElementById(`sel-${ordenId}`).value;
+    await fetch(`${API_URL}/pedidos/${ordenId}/asignar/${repId}`, { method: "PUT" });
+    cargarDatos();
+}
+
+async function quitarPedido(ordenId) {
+    if (!confirm("¿Quitar este pedido al repartidor?")) return;
+    await fetch(`${API_URL}/pedidos/${ordenId}/quitar`, { method: "PUT" });
+    cargarDatos();
+}
+</script>
+</body>
+</html>
+
