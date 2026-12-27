@@ -109,7 +109,7 @@ def login_admin(datos: LoginAdmin):
 def login_repartidor(datos: LoginRepartidor):
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute("SELECT id, nombre, usuario, vehiculo FROM repartidores WHERE usuario = ? AND password = ?", (datos.usuario, datos.password))
+    cursor.execute("SELECT id, nombre, usuario, vehiculo FROM repartidores WHERE usuario = ? AND password = ?", (datos.usuario.lower().strip(), datos.password.strip()))
     rep = cursor.fetchone()
     conn.close()
     if rep:
