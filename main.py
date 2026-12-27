@@ -280,4 +280,11 @@ def abrir_app_repartidor():
 @app.get("/admin")
 def abrir_panel_admin():
     return FileResponse("panel.html")
+@app.get("/manifest.json")
+def obtener_manifest():
+    return FileResponse("manifest.json")
+
+@app.get("/sw.js")
+def obtener_sw():
+    return FileResponse("sw.js", media_type="application/javascript")
 
