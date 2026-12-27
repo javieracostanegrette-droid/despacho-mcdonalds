@@ -1,0 +1,15 @@
+{
+  "name": "McDelivery Flota Repartidor",
+  "short_name": "Repartidor",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#141418",
+  "theme_color": "#ffbc0d",
+  "icons": [
+    {
+      "src": "https://flaticon.com",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
