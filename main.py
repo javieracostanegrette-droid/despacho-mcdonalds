@@ -84,7 +84,7 @@ def init_db():
         )
     """)
     
-    cursor.execute("""
+        cursor.execute("""
         CREATE TABLE IF NOT EXISTS pedidos (
             orden_id TEXT PRIMARY KEY,
             sucursal TEXT NOT NULL,
@@ -98,7 +98,8 @@ def init_db():
             repartidor_id INTEGER,
             repartidor_nombre TEXT,
             hora_creacion TEXT,
-            hora_entrega TEXT
+            hora_entrega TEXT,
+            fecha_creacion TEXT
         )
     """)
     conn.commit()
@@ -233,14 +234,16 @@ def recibir_pedido(pedido: PedidoEntrante):
         rep_nombre = f"{mas_cercano['nombre']} ({mas_cercano['vehiculo']}) - a {dist} km"
         cursor.execute("UPDATE repartidores SET disponible = 0 WHERE id = ?", (rep_id,))
         
-    hora_actual = datetime.now().strftime("%H:%M")
+        ahora = datetime.now()
+    hora_actual = ahora.strftime("%H:%M")
+    fecha_actual = ahora.strftime("%Y-%m-%d")
     try:
         cursor.execute("""
-            INSERT INTO pedidos (orden_id, sucursal, sucursal_lat, sucursal_lon, direccion_cliente, productos, tarifa_envio, propina, estado, repartidor_id, repartidor_nombre, hora_creacion)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """, (pedido.orden_id, pedido.sucursal, pedido.sucursal_lat, pedido.sucursal_lon, pedido.direccion_cliente, json.dumps(pedido.productos), pedido.tarifa_envio, pedido.propina, estado, rep_id, rep_nombre, hora_actual))
+            INSERT INTO pedidos (orden_id, sucursal, sucursal_lat, sucursal_lon, direccion_cliente, productos, tarifa_envio, propina, estado, repartidor_id, repartidor_nombre, hora_creacion, fecha_creacion)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, (pedido.orden_id, pedido.sucursal, pedido.sucursal_lat, pedido.sucursal_lon, pedido.direccion_cliente, json.dumps(pedido.productos), pedido.tarifa_envio, pedido.propina, estado, rep_id, rep_nombre, hora_actual, fecha_actual))
         conn.commit()
-    except sqlite3.IntegrityError:
+    except Exception:
         conn.close()
         raise HTTPException(status_code=400, detail="Ese N° de orden ya está registrado")
         
