@@ -40,7 +40,10 @@
     <div id="vista-trabajo" style="display:none;">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
             <span id="saludo-rep" style="font-weight:bold; color:#ffbc0d;"></span>
-            <button onclick="salir()" style="background:#444; color:#fff; border:none; padding:5px 10px; border-radius:6px; font-size:12px;">Salir</button>
+            <div>
+                <button onclick="tocarTimbre('pedido')" style="background:#2d2d38; color:#ffbc0d; border:1px solid #ffbc0d; padding:5px 8px; border-radius:6px; font-size:11px; margin-right:4px;">🔔 Probar</button>
+                <button onclick="salir()" style="background:#444; color:#fff; border:none; padding:5px 10px; border-radius:6px; font-size:12px;">Salir</button>
+            </div>
         </div>
 
         <div class="billetera">
@@ -67,8 +70,33 @@
 const API_URL = window.location.origin;
 let repartidor = JSON.parse(sessionStorage.getItem("rep_datos") || "null");
 let loop = null;
+let ultimaOrdenNotificada = null;
+let cantMensajesAdminPrevios = -1;
 
 if (repartidor) iniciarPantallaTrabajo();
+
+function tocarTimbre(tipo) {
+    if ("vibrate" in navigator) {
+        navigator.vibrate(tipo === "pedido" ? [300, 150, 300, 150, 400] : [200, 100, 200]);
+    }
+    try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(tipo === "pedido" ? 880 : 660, ctx.currentTime);
+        if (tipo === "pedido") {
+            osc.frequency.setValueAtTime(1100, ctx.currentTime + 0.18);
+            osc.frequency.setValueAtTime(880, ctx.currentTime + 0.36);
+        }
+        gain.gain.setValueAtTime(0.4, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.6);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.6);
+    } catch (e) {}
+}
 
 async function ingresar() {
     const usuario = document.getElementById("u-user").value.trim();
@@ -81,6 +109,7 @@ async function ingresar() {
     if (res.ok) {
         repartidor = await res.json();
         sessionStorage.setItem("rep_datos", JSON.stringify(repartidor));
+        tocarTimbre("mensaje");
         iniciarPantallaTrabajo();
     } else {
         alert("Usuario o clave incorrectos");
@@ -128,8 +157,13 @@ async function actualizarTodo() {
 
     const zona = document.getElementById("zona-viaje");
     if (!activo) {
+        ultimaOrdenNotificada = null;
         zona.innerHTML = `<div class="libre-box"><h3 style="color:#4caf50; margin:0;">🟢 Disponible</h3><p style="margin:5px 0 0;">Esperando pedido cercano...</p></div>`;
     } else {
+        if (ultimaOrdenNotificada !== activo.orden_id) {
+            ultimaOrdenNotificada = activo.orden_id;
+            tocarTimbre("pedido");
+        }
         const urlMaps = `https://google.com{encodeURIComponent(activo.direccion_cliente + ", Buenos Aires")}`;
         let botonPaso = "";
         if (activo.estado === "ASIGNADO") botonPaso = `<button class="btn btn-naranja" onclick="cambiarEstado('${activo.orden_id}', 'EN_LOCAL')">📍 Llegué al McDonald's</button>`;
@@ -149,6 +183,12 @@ async function actualizarTodo() {
 
     const resChat = await fetch(`${API_URL}/mensajes/${repartidor.id}`);
     const mensajes = await resChat.json();
+    const msgsAdmin = mensajes.filter(m => m.emisor === "ADMIN").length;
+    if (cantMensajesAdminPrevios !== -1 && msgsAdmin > cantMensajesAdminPrevios) {
+        tocarTimbre("mensaje");
+    }
+    cantMensajesAdminPrevios = msgsAdmin;
+
     const divChat = document.getElementById("lista-chat");
     divChat.innerHTML = mensajes.length ? mensajes.map(m => `
         <div class="${m.emisor === 'REPARTIDOR' ? 'msg-rep' : 'msg-admin'}">
