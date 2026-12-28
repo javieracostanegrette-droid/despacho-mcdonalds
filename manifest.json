@@ -7,9 +7,10 @@
   "theme_color": "#ffbc0d",
   "icons": [
     {
-      "src": "https://flaticon.com",
+      "src": "/icono.svg",
       "sizes": "512x512",
-      "type": "image/png"
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
     }
   ]
 }
