@@ -1,6 +1,7 @@
-import sqlite3
+import os
 import json
 import math
+import libsql_experimental as libsql
 from datetime import datetime
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, Response
@@ -18,12 +19,50 @@ app.add_middleware(
 )
 
 CLAVE_ADMIN = "admin1234"
+TURSO_URL = os.getenv("TURSO_URL", "")
+TURSO_TOKEN = os.getenv("TURSO_TOKEN", "")
+
+class FilaDict(dict):
+    def __getitem__(self, key):
+        if isinstance(key, int):
+            return list(self.values())[key]
+        return super().__getitem__(key)
+
+class CursorWrapper:
+    def __init__(self, cursor):
+        self.cursor = cursor
+    def execute(self, sql, params=()):
+        self.cursor.execute(sql, params)
+        return self
+    def fetchone(self):
+        row = self.cursor.fetchone()
+        if not row: return None
+        cols = [d[0] for d in self.cursor.description]
+        return FilaDict(zip(cols, row))
+    def fetchall(self):
+        rows = self.cursor.fetchall()
+        cols = [d[0] for d in self.cursor.description]
+        return [FilaDict(zip(cols, r)) for r in rows]
+
+class ConnWrapper:
+    def __init__(self, conn):
+        self.conn = conn
+    def cursor(self):
+        return CursorWrapper(self.conn.cursor())
+    def commit(self):
+        self.conn.commit()
+        if TURSO_URL and TURSO_TOKEN:
+            self.conn.sync()
+    def close(self):
+        pass
 
 def get_db():
-    conn = sqlite3.connect("despacho.db")
-    conn.row_factory = sqlite3.Row
-    return conn
-
+    if TURSO_URL and TURSO_TOKEN:
+        conn = libsql.connect("despacho.db", sync_url=TURSO_URL, auth_token=TURSO_TOKEN)
+        conn.sync()
+        return ConnWrapper(conn)
+    conn = libsql.connect("despacho.db")
+    return ConnWrapper(conn)
 def init_db():
     conn = get_db()
     cursor = conn.cursor()
