@@ -164,7 +164,7 @@ async function actualizarTodo() {
             ultimaOrdenNotificada = activo.orden_id;
             tocarTimbre("pedido");
         }
-    const urlMaps = "https://www." + "https://google.com" + encodeURIComponent(activo.direccion_cliente + ", Buenos Aires");
+     const urlMaps = "https://www." + "google." + "com/maps/search/?api=1&query=" + encodeURIComponent(activo.direccion_cliente + ", Buenos Aires");
 
         let botonPaso = "";
         if (activo.estado === "ASIGNADO") botonPaso = `<button class="btn btn-naranja" onclick="cambiarEstado('${activo.orden_id}', 'EN_LOCAL')">📍 Llegué al McDonald's</button>`;
