@@ -158,7 +158,16 @@ async function actualizarTodo() {
     const zona = document.getElementById("zona-viaje");
     if (!activo) {
         ultimaOrdenNotificada = null;
-        zona.innerHTML = `<div class="libre-box"><h3 style="color:#4caf50; margin:0;">🟢 Disponible</h3><p style="margin:5px 0 0;">Esperando pedido cercano...</p></div>`;
+        const enDescanso = repartidor.disponible === 0;
+        zona.innerHTML = `
+            <div class="libre-box">
+                <h3 style="color:${enDescanso ? '#ff9800' : '#4caf50'}; margin:0;">${enDescanso ? '⏸️ En Descanso' : '🟢 Disponible'}</h3>
+                <p style="margin:5px 0 12px;">${enDescanso ? 'No recibirás pedidos hasta que actives tu turno.' : 'Esperando pedido cercano...'}</p>
+                <button class="btn ${enDescanso ? 'btn-verde' : 'btn-naranja'}" style="margin:0;" onclick="alternarTurno(${enDescanso ? 1 : 0})">
+                    ${enDescanso ? '▶️ Volver a Activar Turno' : '⏸️ Pausar / Tomar Descanso'}
+                </button>
+            </div>`;
+
     } else {
         if (ultimaOrdenNotificada !== activo.orden_id) {
             ultimaOrdenNotificada = activo.orden_id;
@@ -232,6 +241,13 @@ async function cambiarEstado(ordenId, estado) {
 }
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');
+    async function alternarTurno(nuevoEstado) {
+    await fetch(`${API_URL}/repartidores/${repartidor.id}/disponibilidad/${nuevoEstado}`, { method: "PUT" });
+    repartidor.disponible = nuevoEstado;
+    sessionStorage.setItem("rep_datos", JSON.stringify(repartidor));
+    actualizarTodo();
+}
+
 </script>
 </body>
 </html>
