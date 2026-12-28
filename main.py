@@ -1,13 +1,15 @@
 import os
 import json
 import math
+import zlib
+import struct
 import requests
 from datetime import datetime
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Header
 from fastapi.responses import FileResponse, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
-from typing import List
+from typing import List, Optional
 
 app = FastAPI(title="Central Operativa McDelivery")
 
@@ -18,7 +20,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-CLAVE_ADMIN = "admin1234"
+CLAVE_SUPER_ADMIN = os.getenv("ADMIN_PASSWORD", "admin1234")
 TURSO_URL = os.getenv("TURSO_URL", "").replace("libsql://", "https://")
 TURSO_TOKEN = os.getenv("TURSO_TOKEN", "")
 
@@ -67,10 +69,16 @@ class TursoConn:
 
 def get_db():
     return TursoConn()
+
 def init_db():
-    conn = get_db()
-    cursor = conn.cursor()
-    
+    cursor = get_db().cursor()
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS administradores (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            nombre TEXT NOT NULL,
+            clave TEXT UNIQUE NOT NULL
+        )
+    """)
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS repartidores (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -78,12 +86,18 @@ def init_db():
             usuario TEXT UNIQUE NOT NULL,
             password TEXT NOT NULL,
             vehiculo TEXT NOT NULL,
+            telefono TEXT DEFAULT '',
+            dni TEXT DEFAULT '',
+            patente TEXT DEFAULT '',
             disponible INTEGER DEFAULT 1,
             lat REAL DEFAULT -34.5885,
             lon REAL DEFAULT -58.3974
         )
     """)
-    
+    for col in ["telefono", "dni", "patente"]:
+        try: cursor.execute(f"ALTER TABLE repartidores ADD COLUMN {col} TEXT DEFAULT ''")
+        except Exception: pass
+
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS pedidos (
             orden_id TEXT PRIMARY KEY,
@@ -101,24 +115,49 @@ def init_db():
             hora_entrega TEXT,
             fecha_creacion TEXT
         )
-       """)
-    try:
-        cursor.execute("ALTER TABLE pedidos ADD COLUMN fecha_creacion TEXT")
-    except Exception:
-        pass
-    conn.commit()
-    conn.close()
+    """)
+    try: cursor.execute("ALTER TABLE pedidos ADD COLUMN fecha_creacion TEXT")
+    except Exception: pass
+
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS mensajes (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            repartidor_id INTEGER NOT NULL,
+            emisor TEXT NOT NULL,
+            texto TEXT NOT NULL,
+            hora TEXT NOT NULL
+        )
+    """)
+
 init_db()
+def verificar_cualquier_admin(clave: Optional[str]):
+    if not clave:
+        raise HTTPException(status_code=401, detail="No autorizado")
+    if clave == CLAVE_SUPER_ADMIN:
+        return "SUPER_ADMIN"
+    cursor = get_db().cursor()
+    cursor.execute("SELECT id, nombre FROM administradores WHERE clave = ?", (clave,))
+    adm = cursor.fetchone()
+    if adm:
+        return "ADMIN"
+    raise HTTPException(status_code=401, detail="Clave incorrecta")
+
+def verificar_super_admin(clave: Optional[str]):
+    if clave != CLAVE_SUPER_ADMIN:
+        raise HTTPException(status_code=403, detail="Solo el Super Administrador puede hacer esto")
 
 def calcular_distancia_km(lat1, lon1, lat2, lon2):
     R = 6371.0
     dlat = math.radians(lat2 - lat1)
     dlon = math.radians(lon2 - lon1)
     a = math.sin(dlat / 2)**2 + math.cos(math.radians(lat1)) * math.cos(math.radians(lat2)) * math.sin(dlon / 2)**2
-    c = 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
-    return R * c
+    return R * (2 * math.atan2(math.sqrt(a), math.sqrt(1 - a)))
 
 class LoginAdmin(BaseModel):
+    clave: str
+
+class NuevoSubAdmin(BaseModel):
+    nombre: str
     clave: str
 
 class LoginRepartidor(BaseModel):
@@ -131,6 +170,9 @@ class NuevoRepartidor(BaseModel):
     usuario: str
     password: str
     vehiculo: str
+    telefono: str = ""
+    dni: str = ""
+    patente: str = ""
 
 class PedidoEntrante(BaseModel):
     orden_id: str
@@ -146,181 +188,184 @@ class UbicacionGPS(BaseModel):
     lat: float
     lon: float
 
+class NuevoMensaje(BaseModel):
+    repartidor_id: int
+    emisor: str
+    texto: str
+
 @app.post("/login/admin")
 def login_admin(datos: LoginAdmin):
-    if datos.clave == CLAVE_ADMIN:
-        return {"acceso": True}
-    raise HTTPException(status_code=401, detail="Clave de administrador incorrecta")
+    rol = verificar_cualquier_admin(datos.clave)
+    return {"acceso": True, "rol": rol}
+
+@app.post("/administradores")
+def crear_sub_admin(datos: NuevoSubAdmin, x_admin_key: Optional[str] = Header(None)):
+    verificar_super_admin(x_admin_key)
+    if datos.clave.strip() == CLAVE_SUPER_ADMIN:
+        raise HTTPException(status_code=400, detail="Esa clave ya está en uso")
+    cursor = get_db().cursor()
+    try:
+        cursor.execute("INSERT INTO administradores (nombre, clave) VALUES (?, ?)", (datos.nombre.strip(), datos.clave.strip()))
+    except Exception:
+        raise HTTPException(status_code=400, detail="Esa clave de administrador ya existe")
+    return {"mensaje": "Administrador creado"}
+
+@app.get("/administradores")
+def listar_sub_admins(x_admin_key: Optional[str] = Header(None)):
+    verificar_super_admin(x_admin_key)
+    cursor = get_db().cursor()
+    cursor.execute("SELECT id, nombre, clave FROM administradores")
+    return [dict(r) for r in cursor.fetchall()]
+
+@app.delete("/administradores/{adm_id}")
+def borrar_sub_admin(adm_id: int, x_admin_key: Optional[str] = Header(None)):
+    verificar_super_admin(x_admin_key)
+    cursor = get_db().cursor()
+    cursor.execute("DELETE FROM administradores WHERE id = ?", (adm_id,))
+    return {"ok": True}
 
 @app.post("/login/repartidor")
 def login_repartidor(datos: LoginRepartidor):
-    conn = get_db()
-    cursor = conn.cursor()
+    cursor = get_db().cursor()
     cursor.execute("SELECT id, nombre, usuario, vehiculo FROM repartidores WHERE usuario = ? AND password = ?", (datos.usuario.lower().strip(), datos.password.strip()))
     rep = cursor.fetchone()
-    conn.close()
-    if rep:
-        return dict(rep)
+    if rep: return dict(rep)
     raise HTTPException(status_code=401, detail="Usuario o contraseña incorrectos")
 
 @app.post("/repartidores")
 def crear_repartidor(rep: NuevoRepartidor):
-    if rep.clave_admin != CLAVE_ADMIN:
-        raise HTTPException(status_code=401, detail="No autorizado")
-    conn = get_db()
-    cursor = conn.cursor()
+    verificar_cualquier_admin(rep.clave_admin)
+    cursor = get_db().cursor()
     try:
         cursor.execute(
-            "INSERT INTO repartidores (nombre, usuario, password, vehiculo, disponible) VALUES (?, ?, ?, ?, 1)",
-            (rep.nombre, rep.usuario.lower().strip(), rep.password, rep.vehiculo)
+            "INSERT INTO repartidores (nombre, usuario, password, vehiculo, telefono, dni, patente, disponible) VALUES (?, ?, ?, ?, ?, ?, ?, 1)",
+            (rep.nombre.strip(), rep.usuario.lower().strip(), rep.password.strip(), rep.vehiculo, rep.telefono.strip(), rep.dni.strip(), rep.patente.upper().strip())
         )
-        conn.commit()
-    except sqlite3.IntegrityError:
-        conn.close()
+    except Exception:
         raise HTTPException(status_code=400, detail="Ese nombre de usuario ya existe")
-    conn.close()
-    return {"mensaje": f"Usuario {rep.usuario} creado correctamente"}
+    return {"mensaje": f"Usuario {rep.usuario} creado"}
 
 @app.get("/repartidores")
-def listar_repartidores():
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("SELECT id, nombre, usuario, vehiculo, disponible, lat, lon FROM repartidores")
-    filas = [dict(row) for row in cursor.fetchall()]
-    conn.close()
-    return filas
+def listar_repartidores(x_admin_key: Optional[str] = Header(None)):
+    verificar_cualquier_admin(x_admin_key)
+    cursor = get_db().cursor()
+    cursor.execute("SELECT id, nombre, usuario, vehiculo, telefono, dni, patente, disponible, lat, lon FROM repartidores")
+    return [dict(row) for row in cursor.fetchall()]
+
+@app.delete("/repartidores/{rep_id}")
+def eliminar_repartidor(rep_id: int, x_admin_key: Optional[str] = Header(None)):
+    verificar_cualquier_admin(x_admin_key)
+    cursor = get_db().cursor()
+    cursor.execute("DELETE FROM repartidores WHERE id = ?", (rep_id,))
+    return {"mensaje": "Repartidor eliminado"}
 
 @app.put("/repartidores/{rep_id}/ubicacion")
 def actualizar_ubicacion(rep_id: int, gps: UbicacionGPS):
-    conn = get_db()
-    cursor = conn.cursor()
+    cursor = get_db().cursor()
     cursor.execute("UPDATE repartidores SET lat = ?, lon = ? WHERE id = ?", (gps.lat, gps.lon, rep_id))
-    conn.commit()
-    conn.close()
     return {"ok": True}
 
 @app.get("/repartidores/{rep_id}/resumen")
 def resumen_repartidor(rep_id: int):
-    conn = get_db()
-    cursor = conn.cursor()
+    cursor = get_db().cursor()
     cursor.execute("""
-        SELECT COUNT(*) as cantidad, 
-               COALESCE(SUM(tarifa_envio), 0) as total_tarifas, 
-               COALESCE(SUM(propina), 0) as total_propinas
-        FROM pedidos 
-        WHERE repartidor_id = ? AND estado = 'ENTREGADO'
+        SELECT COUNT(*) as cantidad, COALESCE(SUM(tarifa_envio), 0) as total_tarifas, COALESCE(SUM(propina), 0) as total_propinas
+        FROM pedidos WHERE repartidor_id = ? AND estado = 'ENTREGADO'
     """, (rep_id,))
     res = dict(cursor.fetchone())
-    conn.close()
     res["total_general"] = res["total_tarifas"] + res["total_propinas"]
     return res
 
 @app.post("/webhook/mcdonalds")
-def recibir_pedido(pedido: PedidoEntrante):
-    conn = get_db()
-    cursor = conn.cursor()
-    
+def recibir_pedido(pedido: PedidoEntrante, x_admin_key: Optional[str] = Header(None)):
+    verificar_cualquier_admin(x_admin_key)
+    cursor = get_db().cursor()
     cursor.execute("SELECT * FROM repartidores WHERE disponible = 1")
     libres = [dict(r) for r in cursor.fetchall()]
-    
-    estado = "PENDIENTE"
-    rep_id = None
-    rep_nombre = None
-    
+    estado, rep_id, rep_nombre = "PENDIENTE", None, None
     if libres:
         libres.sort(key=lambda r: calcular_distancia_km(r["lat"], r["lon"], pedido.sucursal_lat, pedido.sucursal_lon))
         mas_cercano = libres[0]
         dist = round(calcular_distancia_km(mas_cercano["lat"], mas_cercano["lon"], pedido.sucursal_lat, pedido.sucursal_lon), 2)
-        
         estado = "ASIGNADO"
         rep_id = mas_cercano["id"]
         rep_nombre = f"{mas_cercano['nombre']} ({mas_cercano['vehiculo']}) - a {dist} km"
         cursor.execute("UPDATE repartidores SET disponible = 0 WHERE id = ?", (rep_id,))
-        
-        ahora = datetime.now()
-    hora_actual = ahora.strftime("%H:%M")
-    fecha_actual = ahora.strftime("%Y-%m-%d")
+    ahora = datetime.now()
     try:
         cursor.execute("""
             INSERT INTO pedidos (orden_id, sucursal, sucursal_lat, sucursal_lon, direccion_cliente, productos, tarifa_envio, propina, estado, repartidor_id, repartidor_nombre, hora_creacion, fecha_creacion)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """, (pedido.orden_id, pedido.sucursal, pedido.sucursal_lat, pedido.sucursal_lon, pedido.direccion_cliente, json.dumps(pedido.productos), pedido.tarifa_envio, pedido.propina, estado, rep_id, rep_nombre, hora_actual, fecha_actual))
-        conn.commit()
+        """, (pedido.orden_id, pedido.sucursal, pedido.sucursal_lat, pedido.sucursal_lon, pedido.direccion_cliente, json.dumps(pedido.productos), pedido.tarifa_envio, pedido.propina, estado, rep_id, rep_nombre, ahora.strftime("%H:%M"), ahora.strftime("%Y-%m-%d")))
     except Exception:
-        conn.close()
         raise HTTPException(status_code=400, detail="Ese N° de orden ya está registrado")
-        
-    conn.close()
     return {"mensaje": "Pedido registrado", "estado": estado, "repartidor": rep_nombre}
 
 @app.get("/pedidos")
 def listar_pedidos():
-    conn = get_db()
-    cursor = conn.cursor()
+    cursor = get_db().cursor()
     cursor.execute("SELECT * FROM pedidos ORDER BY rowid DESC")
     filas = [dict(row) for row in cursor.fetchall()]
     for f in filas:
         f["productos"] = json.loads(f["productos"])
-    conn.close()
     return filas
 
 @app.put("/pedidos/{orden_id}/asignar/{repartidor_id}")
-def asignar_manual(orden_id: str, repartidor_id: int):
-    conn = get_db()
-    cursor = conn.cursor()
-    
+def asignar_manual(orden_id: str, repartidor_id: int, x_admin_key: Optional[str] = Header(None)):
+    verificar_cualquier_admin(x_admin_key)
+    cursor = get_db().cursor()
     cursor.execute("SELECT repartidor_id FROM pedidos WHERE orden_id = ?", (orden_id,))
     ped_actual = cursor.fetchone()
     if ped_actual and ped_actual["repartidor_id"]:
         cursor.execute("UPDATE repartidores SET disponible = 1 WHERE id = ?", (ped_actual["repartidor_id"],))
-        
     cursor.execute("SELECT * FROM repartidores WHERE id = ?", (repartidor_id,))
     rep = cursor.fetchone()
     if not rep:
-        conn.close()
         raise HTTPException(status_code=404, detail="Repartidor no encontrado")
-        
     rep_nombre = f"{rep['nombre']} ({rep['vehiculo']})"
     cursor.execute("UPDATE pedidos SET estado = 'ASIGNADO', repartidor_id = ?, repartidor_nombre = ? WHERE orden_id = ?", (repartidor_id, rep_nombre, orden_id))
     cursor.execute("UPDATE repartidores SET disponible = 0 WHERE id = ?", (repartidor_id,))
-    conn.commit()
-    conn.close()
     return {"mensaje": "Pedido asignado"}
 
 @app.put("/pedidos/{orden_id}/quitar")
-def quitar_pedido(orden_id: str):
-    conn = get_db()
-    cursor = conn.cursor()
+def quitar_pedido(orden_id: str, x_admin_key: Optional[str] = Header(None)):
+    verificar_cualquier_admin(x_admin_key)
+    cursor = get_db().cursor()
     cursor.execute("SELECT repartidor_id FROM pedidos WHERE orden_id = ?", (orden_id,))
     ped = cursor.fetchone()
     if ped and ped["repartidor_id"]:
         cursor.execute("UPDATE repartidores SET disponible = 1 WHERE id = ?", (ped["repartidor_id"],))
     cursor.execute("UPDATE pedidos SET estado = 'PENDIENTE', repartidor_id = NULL, repartidor_nombre = NULL WHERE orden_id = ?", (orden_id,))
-    conn.commit()
-    conn.close()
-    return {"mensaje": "Pedido quitado del repartidor"}
+    return {"mensaje": "Pedido quitado"}
 
 @app.put("/pedidos/{orden_id}/estado/{nuevo_estado}")
 def cambiar_estado_pedido(orden_id: str, nuevo_estado: str):
-    conn = get_db()
-    cursor = conn.cursor()
+    cursor = get_db().cursor()
     cursor.execute("SELECT repartidor_id FROM pedidos WHERE orden_id = ?", (orden_id,))
     ped = cursor.fetchone()
     if not ped:
-        conn.close()
         raise HTTPException(status_code=404, detail="Pedido no encontrado")
-        
     if nuevo_estado == "ENTREGADO":
-        hora_fin = datetime.now().strftime("%H:%M")
-        cursor.execute("UPDATE pedidos SET estado = 'ENTREGADO', hora_entrega = ? WHERE orden_id = ?", (hora_fin, orden_id))
+        cursor.execute("UPDATE pedidos SET estado = 'ENTREGADO', hora_entrega = ? WHERE orden_id = ?", (datetime.now().strftime("%H:%M"), orden_id))
         if ped["repartidor_id"]:
             cursor.execute("UPDATE repartidores SET disponible = 1 WHERE id = ?", (ped["repartidor_id"],))
-    else:
+       else:
         cursor.execute("UPDATE pedidos SET estado = ? WHERE orden_id = ?", (nuevo_estado, orden_id))
-        
-    conn.commit()
-    conn.close()
     return {"mensaje": f"Estado actualizado a {nuevo_estado}"}
+
+@app.post("/mensajes")
+def enviar_mensaje(msg: NuevoMensaje):
+    if not msg.texto.strip():
+        raise HTTPException(status_code=400, detail="Mensaje vacío")
+    cursor = get_db().cursor()
+    cursor.execute("INSERT INTO mensajes (repartidor_id, emisor, texto, hora) VALUES (?, ?, ?, ?)", (msg.repartidor_id, msg.emisor, msg.texto.strip(), datetime.now().strftime("%H:%M")))
+    return {"ok": True}
+
+@app.get("/mensajes/{rep_id}")
+def leer_mensajes(rep_id: int):
+    cursor = get_db().cursor()
+    cursor.execute("SELECT * FROM mensajes WHERE repartidor_id = ? ORDER BY id ASC LIMIT 30", (rep_id,))
+    return [dict(r) for r in cursor.fetchall()]
 
 @app.get("/")
 def abrir_app_repartidor():
@@ -329,13 +374,15 @@ def abrir_app_repartidor():
 @app.get("/admin")
 def abrir_panel_admin():
     return FileResponse("panel.html")
+
 @app.get("/manifest.json")
 def obtener_manifest():
     return FileResponse("manifest.json")
+
 @app.get("/sw.js")
 def obtener_sw():
     return FileResponse("sw.js", media_type="application/javascript")
-    import zlib, struct
+
 @app.get("/icon.png")
 def obtener_icono():
     w, h = 512, 512
@@ -344,4 +391,3 @@ def obtener_icono():
         return struct.pack("!I", len(data)) + tag + data + struct.pack("!I", zlib.crc32(tag + data) & 0xffffffff)
     png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack("!IIBBBBB", w, h, 8, 6, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
     return Response(content=png, media_type="image/png")
-
