@@ -3,7 +3,7 @@ import json
 import math
 from datetime import datetime
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from typing import List
@@ -287,4 +287,12 @@ def obtener_manifest():
 @app.get("/sw.js")
 def obtener_sw():
     return FileResponse("sw.js", media_type="application/javascript")
+    @app.get("/icono.svg")
+def obtener_icono():
+    svg = '''<svg xmlns="http://w3.org" viewBox="0 0 512 512">
+        <rect width="512" height="512" rx="100" fill="#ffbc0d"/>
+        <text x="50%" y="54%" font-size="260" text-anchor="middle" dominant-baseline="middle">🛵</text>
+    </svg>'''
+    return Response(content=svg, media_type="image/svg+xml")
+
 
