@@ -349,7 +349,7 @@ def cambiar_estado_pedido(orden_id: str, nuevo_estado: str):
         cursor.execute("UPDATE pedidos SET estado = 'ENTREGADO', hora_entrega = ? WHERE orden_id = ?", (datetime.now().strftime("%H:%M"), orden_id))
         if ped["repartidor_id"]:
             cursor.execute("UPDATE repartidores SET disponible = 1 WHERE id = ?", (ped["repartidor_id"],))
-       else:
+    else:
         cursor.execute("UPDATE pedidos SET estado = ? WHERE orden_id = ?", (nuevo_estado, orden_id))
     return {"mensaje": f"Estado actualizado a {nuevo_estado}"}
 
