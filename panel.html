@@ -2,7 +2,9 @@
 <html lang="es">
 <head>
     <meta charset="UTF-8">
-    <title>Central Operativa, Flota y Chat</title>
+    <title>Central Operativa, Mapa en Vivo y Caja</title>
+    <link rel="stylesheet" href="https://unpkg.com" />
+    <script src="https://unpkg.com"></script>
     <style>
         body { font-family: 'Segoe UI', Arial, sans-serif; background: #f0f2f5; margin: 0; padding: 20px; }
         .login-box { max-width: 360px; margin: 100px auto; background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.15); text-align: center; }
@@ -37,6 +39,7 @@
         .msg-r { align-self: flex-start; background: #e3f2fd; padding: 6px 10px; border-radius: 8px; }
         .msg-a { align-self: flex-end; background: #dcedc8; padding: 6px 10px; border-radius: 8px; }
         .super-admin-box { background: #fff8e1; border: 2px solid #ffbc0d; border-radius: 10px; padding: 15px; margin-bottom: 20px; }
+        #mapa-flota { height: 280px; width: 100%; border-radius: 10px; margin-bottom: 15px; border: 2px solid #ddd; z-index: 1; }
     </style>
 </head>
 <body>
@@ -110,7 +113,9 @@
             </div>
         </div>
 
-        <div class="caja" style="flex: 1.4;">
+        <div class="caja" style="flex: 1.5;">
+            <h2>🗺️ Mapa GPS de Flota en Vivo</h2>
+            <div id="mapa-flota"></div>
             <h2>📦 Pedidos en Curso e Historial</h2>
             <div id="lista-pedidos"></div>
         </div>
@@ -141,8 +146,18 @@ let claveGuardada = sessionStorage.getItem("admin_clave") || "";
 let rolGuardado = sessionStorage.getItem("admin_rol") || "";
 let intervalo = null;
 let filtroActual = "hoy";
+let mapa = null;
+let marcadores = {};
 
 if (claveGuardada) mostrarPanel();
+
+function iniciarMapa() {
+    if (mapa) return;
+    mapa = L.map('mapa-flota').setView([-34.6037, -58.3816], 13);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '© OpenStreetMap'
+    }).addTo(mapa);
+}
 
 function cambiarFiltro(f) {
     filtroActual = f;
@@ -183,6 +198,7 @@ function mostrarPanel() {
         document.getElementById("zona-super-admin").style.display = "none";
     }
 
+    setTimeout(iniciarMapa, 200);
     cargarDatos();
     intervalo = setInterval(cargarDatos, 4000);
 }
@@ -241,6 +257,21 @@ async function cargarDatos() {
     const resRep = await fetch(`${API_URL}/repartidores`, { headers: { "x-admin-key": claveGuardada } });
     if (!resRep.ok) return cerrarSesion();
     const repartidores = await resRep.json();
+
+    if (mapa) {
+        repartidores.forEach(r => {
+            if (r.lat && r.lon) {
+                const iconoHtml = `<div style="background:${r.disponible ? '#2e7d32' : '#d32f2f'}; color:white; padding:4px 8px; border-radius:12px; font-weight:bold; font-size:11px; border:2px solid white; box-shadow:0 2px 5px rgba(0,0,0,0.4); white-space:nowrap;">🛵 ${r.nombre}</div>`;
+                const iconoCustom = L.divIcon({ html: iconoHtml, className: '', iconSize: [90, 26] });
+                if (marcadores[r.id]) {
+                    marcadores[r.id].setLatLng([r.lat, r.lon]).setIcon(iconoCustom);
+                } else {
+                    marcadores[r.id] = L.marker([r.lat, r.lon], { icon: iconoCustom }).addTo(mapa)
+                        .bindPopup(`<b>${r.nombre}</b> (${r.vehiculo})<br>Estado: ${r.disponible ? '🟢 Libre' : '🔴 En viaje'}`);
+                }
+            }
+        });
+    }
 
     const selChat = document.getElementById("chat-rep-select");
     const valPrevio = selChat.value;
