@@ -21,6 +21,7 @@ app.add_middleware(
 )
 
 CLAVE_SUPER_ADMIN = os.getenv("ADMIN_PASSWORD", "admin1234")
+CLAVE_WEBHOOK = os.getenv("WEBHOOK_SECRET", "McFlotaAuto2026")
 TURSO_URL = os.getenv("TURSO_URL", "").replace("libsql://", "https://")
 TURSO_TOKEN = os.getenv("TURSO_TOKEN", "")
 
@@ -283,8 +284,9 @@ def resumen_repartidor(rep_id: int):
     return res
 
 @app.post("/webhook/mcdonalds")
-def recibir_pedido(pedido: PedidoEntrante, x_admin_key: Optional[str] = Header(None)):
-    verificar_cualquier_admin(x_admin_key)
+def recibir_pedido(pedido: PedidoEntrante, token: Optional[str] = None, x_admin_key: Optional[str] = Header(None)):
+    if token != CLAVE_WEBHOOK and x_admin_key != CLAVE_WEBHOOK:
+        verificar_cualquier_admin(x_admin_key)
     cursor = get_db().cursor()
     cursor.execute("SELECT * FROM repartidores WHERE disponible = 1")
     libres = [dict(r) for r in cursor.fetchall()]
