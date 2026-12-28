@@ -152,7 +152,7 @@ if (claveGuardada) mostrarPanel();
 function iniciarMapa() {
     if (mapa) return;
     if (typeof L === "undefined") {
-        const ruta = "https://cloudflare.com" + "/ajax/libs/leaflet/1.9.4";
+        const ruta = "https://cdnjs." + "cloudflare." + "com/ajax/libs/leaflet/1.9.4";
         const css = document.createElement("link");
         css.rel = "stylesheet";
         css.href = ruta + "/leaflet.css";
