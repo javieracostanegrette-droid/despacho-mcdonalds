@@ -286,7 +286,13 @@ def obtener_manifest():
 @app.get("/sw.js")
 def obtener_sw():
     return FileResponse("sw.js", media_type="application/javascript")
-
-@app.get("/icono.svg")
+    import zlib, struct
+@app.get("/icon.png")
 def obtener_icono():
-    return Response(content='<svg xmlns="http://w3.org" viewBox="0 0 100 100"><rect width="100" height="100" rx="20" fill="#ffbc0d"/><text x="50" y="68" font-size="60" text-anchor="middle">🛵</text></svg>', media_type="image/svg+xml")
+    w, h = 512, 512
+    raw = b"".join(b"\x00" + b"\xff\xbc\x0d\xff" * w for _ in range(h))
+    def chunk(tag, data):
+        return struct.pack("!I", len(data)) + tag + data + struct.pack("!I", zlib.crc32(tag + data) & 0xffffffff)
+    png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack("!IIBBBBB", w, h, 8, 6, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
+    return Response(content=png, media_type="image/png")
+
