@@ -272,6 +272,12 @@ def actualizar_ubicacion(rep_id: int, gps: UbicacionGPS):
     cursor.execute("UPDATE repartidores SET lat = ?, lon = ? WHERE id = ?", (gps.lat, gps.lon, rep_id))
     return {"ok": True}
 
+@app.put("/repartidores/{rep_id}/disponibilidad/{estado}")
+def cambiar_disponibilidad(rep_id: int, estado: int):
+    cursor = get_db().cursor()
+    cursor.execute("UPDATE repartidores SET disponible = ? WHERE id = ?", (estado, rep_id))
+    return {"ok": True, "disponible": estado}
+
 @app.get("/repartidores/{rep_id}/resumen")
 def resumen_repartidor(rep_id: int):
     cursor = get_db().cursor()
