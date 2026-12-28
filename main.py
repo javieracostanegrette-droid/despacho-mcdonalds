@@ -1,7 +1,7 @@
 import os
 import json
 import math
-import libsql_experimental as libsql
+import requests
 from datetime import datetime
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, Response
@@ -19,7 +19,7 @@ app.add_middleware(
 )
 
 CLAVE_ADMIN = "admin1234"
-TURSO_URL = os.getenv("TURSO_URL", "")
+TURSO_URL = os.getenv("TURSO_URL", "").replace("libsql://", "https://")
 TURSO_TOKEN = os.getenv("TURSO_TOKEN", "")
 
 class FilaDict(dict):
@@ -28,41 +28,45 @@ class FilaDict(dict):
             return list(self.values())[key]
         return super().__getitem__(key)
 
-class CursorWrapper:
-    def __init__(self, cursor):
-        self.cursor = cursor
+class TursoCursor:
+    def __init__(self):
+        self.rows = []
     def execute(self, sql, params=()):
-        self.cursor.execute(sql, params)
+        args = []
+        for p in params:
+            if p is None: args.append({"type": "null"})
+            elif isinstance(p, int): args.append({"type": "integer", "value": str(p)})
+            elif isinstance(p, float): args.append({"type": "float", "value": p})
+            else: args.append({"type": "text", "value": str(p)})
+        res = requests.post(
+            f"{TURSO_URL}/v2/pipeline",
+            headers={"Authorization": f"Bearer {TURSO_TOKEN}", "Content-Type": "application/json"},
+            json={"requests": [{"type": "execute", "stmt": {"sql": sql, "args": args}}, {"type": "close"}]}
+        )
+        data = res.json()
+        result = data["results"][0]
+        if result["type"] == "error":
+            raise Exception(result["error"]["message"])
+        resp = result["response"]["result"]
+        cols = [c["name"] for c in resp["cols"]]
+        self.rows = [FilaDict(zip(cols, [v.get("value") for v in r])) for r in resp["rows"]]
+        for r in self.rows:
+            for k, v in r.items():
+                if k in ("id", "disponible", "repartidor_id", "cantidad") and v is not None: r[k] = int(v)
+                elif k in ("tarifa_envio", "propina", "lat", "lon", "sucursal_lat", "sucursal_lon", "total_tarifas", "total_propinas") and v is not None: r[k] = float(v)
         return self
     def fetchone(self):
-        row = self.cursor.fetchone()
-        if not row: return None
-        cols = [d[0] for d in self.cursor.description]
-        return FilaDict(zip(cols, row))
+        return self.rows[0] if self.rows else None
     def fetchall(self):
-        rows = self.cursor.fetchall()
-        cols = [d[0] for d in self.cursor.description]
-        return [FilaDict(zip(cols, r)) for r in rows]
+        return self.rows
 
-class ConnWrapper:
-    def __init__(self, conn):
-        self.conn = conn
-    def cursor(self):
-        return CursorWrapper(self.conn.cursor())
-    def commit(self):
-        self.conn.commit()
-        if TURSO_URL and TURSO_TOKEN:
-            self.conn.sync()
-    def close(self):
-        pass
+class TursoConn:
+    def cursor(self): return TursoCursor()
+    def commit(self): pass
+    def close(self): pass
 
 def get_db():
-    if TURSO_URL and TURSO_TOKEN:
-        conn = libsql.connect("despacho.db", sync_url=TURSO_URL, auth_token=TURSO_TOKEN)
-        conn.sync()
-        return ConnWrapper(conn)
-    conn = libsql.connect("despacho.db")
-    return ConnWrapper(conn)
+    return TursoConn()
 def init_db():
     conn = get_db()
     cursor = conn.cursor()
