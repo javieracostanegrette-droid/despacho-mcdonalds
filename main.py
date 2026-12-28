@@ -289,7 +289,7 @@ def obtener_sw():
     return FileResponse("sw.js", media_type="application/javascript")
     @app.get("/icono.svg")
 def obtener_icono():
-    svg = '''<svg xmlns="http://w3.org" viewBox="0 0 512 512"><rect width="512" height="512" rx="100" fill="#ffbc0d"/><text x="50%" y="54%" font-size="260" text-anchor="middle" dominant-baseline="middle">🛵</text></svg>'
+    svg = '''<svg xmlns="http://w3.org" viewBox="0 0 512 512"><rect width="512" height="512" rx="100" fill="#ffbc0d"/><text x="50%" y="54%" font-size="260" text-anchor="middle" dominant-baseline="middle">🛵</text></svg>'''
     return Response(content=svg, media_type="image/svg+xml")
 
 
