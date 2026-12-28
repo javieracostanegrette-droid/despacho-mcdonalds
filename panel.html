@@ -74,7 +74,7 @@
                 <button id="btn-hoy" class="activo" onclick="cambiarFiltro('hoy')">Hoy</button>
                 <button id="btn-semana" onclick="cambiarFiltro('semana')">Semana (7d)</button>
                 <button id="btn-mes" onclick="cambiarFiltro('mes')">Mes (30d)</button>
-                <button id="btn-todo" onclick="cambiarFiltro('todo')">Total</button>
+                <button id="btn-todo" onclick="cambiarFiltro('todo')">Total</button><button onclick="exportarExcel()" style="background: #2e7d32; color: white;">📥 Descargar Excel</button>
             </div>
         </div>
         <div class="tarjetas-resumen">
@@ -431,6 +431,23 @@ async function quitarPedido(ordenId) {
     await fetch(`${API_URL}/pedidos/${ordenId}/quitar`, { method: "PUT", headers: { "x-admin-key": claveGuardada } });
     cargarDatos();
 }
+async function exportarExcel() {
+    const res = await fetch(`${API_URL}/pedidos`);
+    const pedidos = await res.json();
+    const filtrados = pedidos.filter(p => p.estado === "ENTREGADO" && cumpleFiltroFecha(p.fecha_creacion));
+    if (!filtrados.length) return alert("No hay pedidos entregados en este período.");
+    let csv = "Fecha;Orden;Sucursal;Direccion;Repartidor;Cobro_Franquicia;Pago_Repartidor;Propina;Ganancia_Neta\n";
+    filtrados.forEach(p => {
+        const neta = COBRO_FRANQUICIA - p.tarifa_envio;
+        csv += `${p.fecha_creacion || ''};${p.orden_id};${p.sucursal};${p.direccion_cliente};${p.repartidor_nombre || ''};${COBRO_FRANQUICIA};${p.tarifa_envio};${p.propina};${neta}\n`;
+    });
+    const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `Cierre_McDelivery_${filtroActual}.csv`;
+    a.click();
+}
+
 </script>
 </body>
 </html>
