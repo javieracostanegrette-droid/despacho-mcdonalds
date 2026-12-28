@@ -84,7 +84,7 @@ def init_db():
         )
     """)
     
-        cursor.execute("""
+    cursor.execute("""
         CREATE TABLE IF NOT EXISTS pedidos (
             orden_id TEXT PRIMARY KEY,
             sucursal TEXT NOT NULL,
