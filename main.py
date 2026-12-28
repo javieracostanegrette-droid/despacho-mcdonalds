@@ -283,13 +283,10 @@ def abrir_panel_admin():
 @app.get("/manifest.json")
 def obtener_manifest():
     return FileResponse("manifest.json")
-
 @app.get("/sw.js")
 def obtener_sw():
     return FileResponse("sw.js", media_type="application/javascript")
-    @app.get("/icono.svg")
+
+@app.get("/icono.svg")
 def obtener_icono():
-    svg = '''<svg xmlns="http://w3.org" viewBox="0 0 512 512"><rect width="512" height="512" rx="100" fill="#ffbc0d"/><text x="50%" y="54%" font-size="260" text-anchor="middle" dominant-baseline="middle">🛵</text></svg>'''
-    return Response(content=svg, media_type="image/svg+xml")
-
-
+    return Response(content='<svg xmlns="http://w3.org" viewBox="0 0 100 100"><rect width="100" height="100" rx="20" fill="#ffbc0d"/><text x="50" y="68" font-size="60" text-anchor="middle">🛵</text></svg>', media_type="image/svg+xml")
