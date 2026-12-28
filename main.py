@@ -300,7 +300,7 @@ def recibir_pedido(pedido: PedidoEntrante, token: Optional[str] = None, x_admin_
         rep_nombre = f"{mas_cercano['nombre']} ({mas_cercano['vehiculo']}) - a {dist} km"
         cursor.execute("UPDATE repartidores SET disponible = 0 WHERE id = ?", (rep_id,))
     ahora = datetime.now()
-        try:
+    try:
         cursor.execute("""
             INSERT INTO pedidos (orden_id, sucursal, sucursal_lat, sucursal_lon, direccion_cliente, piso_depto, telefono_cliente, productos, tarifa_envio, propina, estado, repartidor_id, repartidor_nombre, hora_creacion, fecha_creacion)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
