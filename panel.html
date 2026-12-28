@@ -92,6 +92,8 @@
     <div class="contenedor">
         <div class="caja" style="max-width: 290px;">
             <h2>➕ Nuevo Pedido</h2>
+                        <input type="text" id="p-piso" placeholder="Piso / Depto / Timbre (ej. 4° B)">
+            <input type="text" id="p-tel-cliente" placeholder="Teléfono Cliente (ej. 1144556677)">
             <input type="text" id="p-orden" placeholder="N° Orden (ej. MC-842)">
             <input type="text" id="p-sucursal" value="McDonald's Recoleta">
             <input type="text" id="p-direccion" placeholder="Dirección entrega">
@@ -337,7 +339,8 @@ async function cargarDatos() {
         return `<div class="pedido ${esEnt ? 'entregado' : ''} ${p.estado === 'PENDIENTE' ? 'pendiente' : ''}">
             <div style="display:flex;justify-content:space-between;"><strong>Orden #${p.orden_id}</strong><span class="badge">${p.estado}</span></div>
             <small>${p.fecha_creacion || ''} ${p.hora_creacion} ${p.hora_entrega ? '-> ' + p.hora_entrega : ''}</small><br>
-            📍 ${p.sucursal} -> 🏠 <b>${p.direccion_cliente}</b><br>
+            📍 ${p.sucursal} -> 🏠 <b>${p.direccion_cliente}</b> ${p.piso_depto ? `(${p.piso_depto})` : ''} ${p.telefono_cliente ? `| 📞 ${p.telefono_cliente}` : ''}<br>
+
             💵 Pago: $${p.tarifa_envio} | Propina: $${p.propina} | 🛵 <b>${p.repartidor_nombre || 'Sin asignar'}</b>${ctrl}
         </div>`;
     }).join("");
@@ -368,11 +371,23 @@ async function cargarPedidoReal() {
     const orden_id = document.getElementById("p-orden").value.trim();
     const sucursal = document.getElementById("p-sucursal").value.trim();
     const direccion_cliente = document.getElementById("p-direccion").value.trim();
+    const piso_depto = document.getElementById("p-piso").value.trim();
+    const telefono_cliente = document.getElementById("p-tel-cliente").value.trim();
     const prod = document.getElementById("p-productos").value.trim();
     const tarifa_envio = parseFloat(document.getElementById("p-tarifa").value) || 0;
     const propina = parseFloat(document.getElementById("p-propina").value) || 0;
     if (!orden_id || !direccion_cliente) return alert("Completa N° de orden y dirección");
     const res = await fetch(`${API_URL}/webhook/mcdonalds`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-admin-key": claveGuardada },
+        body: JSON.stringify({ orden_id, sucursal, direccion_cliente, piso_depto, telefono_cliente, productos: prod ? [prod] : ["Pedido McDelivery"], tarifa_envio, propina })
+    });
+    if (res.ok) {
+        ["p-orden", "p-direccion", "p-piso", "p-tel-cliente", "p-productos"].forEach(id => document.getElementById(id).value = "");
+        cargarDatos();
+    } else alert((await res.json()).detail);
+}
+
         method: "POST",
         headers: { "Content-Type": "application/json", "x-admin-key": claveGuardada },
         body: JSON.stringify({ orden_id, sucursal, direccion_cliente, productos: prod ? [prod] : ["Pedido McDelivery"], tarifa_envio, propina })
