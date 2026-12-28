@@ -2,12 +2,22 @@
 <html lang="es">
 <head>
     <meta charset="UTF-8">
-    <title>Central Operativa - Administrador</title>
+    <title>Central Operativa y Caja - Administrador</title>
     <style>
         body { font-family: 'Segoe UI', Arial, sans-serif; background: #f0f2f5; margin: 0; padding: 20px; }
         .login-box { max-width: 360px; margin: 100px auto; background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.15); text-align: center; }
-        .contenedor { display: flex; gap: 20px; align-items: flex-start; }
-        .caja { background: white; padding: 20px; border-radius: 10px; box-shadow: 0 2px 6px rgba(0,0,0,0.08); flex: 1; }
+        .contenedor { display: flex; gap: 20px; align-items: flex-start; flex-wrap: wrap; }
+        .caja { background: white; padding: 20px; border-radius: 10px; box-shadow: 0 2px 6px rgba(0,0,0,0.08); flex: 1; min-width: 280px; }
+        .panel-caja { background: #1e1e26; color: white; padding: 20px; border-radius: 12px; margin-bottom: 20px; box-shadow: 0 4px 12px rgba(0,0,0,0.15); }
+        .tarjetas-resumen { display: flex; gap: 15px; flex-wrap: wrap; margin-top: 15px; }
+        .stat-card { background: #2b2b36; padding: 15px; border-radius: 10px; flex: 1; min-width: 150px; border-top: 4px solid #ffbc0d; }
+        .stat-card small { color: #bbb; font-size: 12px; display: block; text-transform: uppercase; }
+        .stat-card strong { font-size: 22px; display: block; margin-top: 5px; }
+        .filtros-tiempo button { background: #383846; color: #fff; border: none; padding: 8px 14px; border-radius: 6px; cursor: pointer; margin-right: 6px; font-weight: bold; }
+        .filtros-tiempo button.activo { background: #ffbc0d; color: #000; }
+        table { width: 100%; border-collapse: collapse; margin-top: 15px; font-size: 14px; }
+        th, td { padding: 10px; text-align: left; border-bottom: 1px solid #383846; }
+        th { color: #ffbc0d; }
         h1 { color: #d32f2f; margin-top: 0; }
         h2 { margin-top: 0; font-size: 18px; border-bottom: 2px solid #f0f2f5; padding-bottom: 8px; }
         input, select { width: 100%; padding: 9px; margin: 6px 0; border: 1px solid #ccc; border-radius: 6px; box-sizing: border-box; }
@@ -18,7 +28,7 @@
         .btn-naranja { background: #ef6c00; color: white; font-size: 12px; padding: 6px 10px; }
         .pedido { border-left: 5px solid #ffbc0d; padding: 12px; margin-bottom: 12px; background: #fffdf5; border-radius: 6px; }
         .pendiente { border-left-color: #d32f2f; background: #ffebee; }
-        .entregado { border-left-color: #2e7d32; background: #f1f8e9; opacity: 0.8; }
+        .entregado { border-left-color: #2e7d32; background: #f1f8e9; opacity: 0.85; }
         .badge { display: inline-block; padding: 3px 8px; border-radius: 12px; font-size: 12px; font-weight: bold; background: #333; color: #fff; }
         .rep-card { padding: 10px; border-bottom: 1px solid #eee; display: flex; justify-content: space-between; align-items: center; }
     </style>
@@ -27,15 +37,59 @@
 
 <div id="pantalla-login" class="login-box">
     <h2>🔒 Acceso Administrador</h2>
-    <p style="color: #666; font-size: 14px;">Ingresa tu clave maestra para gestionar la flota y los pedidos.</p>
+    <p style="color: #666; font-size: 14px;">Ingresa tu clave maestra para gestionar la flota, los pedidos y la caja.</p>
     <input type="password" id="clave-input" placeholder="Clave de administrador">
     <button class="btn-rojo" style="width: 100%; margin-top: 10px;" onclick="ingresarAdmin()">Entrar al Panel</button>
 </div>
 
 <div id="pantalla-panel" style="display: none;">
-    <div style="display: flex; justify-content: space-between; align-items: center;">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
         <h1>🍔 Central Operativa McDelivery</h1>
         <button onclick="cerrarSesion()" style="background: #666; color: white;">Cerrar Sesión</button>
+    </div>
+
+    <div class="panel-caja">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+            <h3 style="margin: 0; color: #ffbc0d;">💰 Caja y Liquidación (Cobro Franquicia: $3.800 / envío)</h3>
+            <div class="filtros-tiempo">
+                <button id="btn-hoy" class="activo" onclick="cambiarFiltro('hoy')">Hoy</button>
+                <button id="btn-semana" onclick="cambiarFiltro('semana')">Últimos 7 días (Semana)</button>
+                <button id="btn-mes" onclick="cambiarFiltro('mes')">Últimos 30 días (Mes)</button>
+                <button id="btn-todo" onclick="cambiarFiltro('todo')">Histórico Total</button>
+            </div>
+        </div>
+
+        <div class="tarjetas-resumen">
+            <div class="stat-card">
+                <small>Pedidos Entregados</small>
+                <strong id="caja-cant" style="color: #fff;">0</strong>
+            </div>
+            <div class="stat-card" style="border-top-color: #29b6f6;">
+                <small>Cobrar a Franquicia</small>
+                <strong id="caja-franquicia" style="color: #29b6f6;">$0</strong>
+            </div>
+            <div class="stat-card" style="border-top-color: #ffa726;">
+                <small>Pagar a Flota (+ Propinas)</small>
+                <strong id="caja-flota" style="color: #ffa726;">$0</strong>
+            </div>
+            <div class="stat-card" style="border-top-color: #66bb6a;">
+                <small>Tu Ganancia Neta Libre</small>
+                <strong id="caja-admin" style="color: #66bb6a;">$0</strong>
+            </div>
+        </div>
+
+        <table>
+            <thead>
+                <tr>
+                    <th>Repartidor</th>
+                    <th>Pedidos Entregados</th>
+                    <th>Ganancia Envíos</th>
+                    <th>Propinas</th>
+                    <th>Total a Pagarle</th>
+                </tr>
+            </thead>
+            <tbody id="tabla-liquidacion"></tbody>
+        </table>
     </div>
 
     <div class="contenedor">
@@ -45,13 +99,13 @@
             <input type="text" id="p-sucursal" value="McDonald's Recoleta">
             <input type="text" id="p-direccion" placeholder="Dirección entrega (ej. Larrea 1240)">
             <input type="text" id="p-productos" placeholder="Productos (ej. 2 Combos Big Mac)">
-            <input type="number" id="p-tarifa" placeholder="Tarifa envío ($)" value="2500">
+            <input type="number" id="p-tarifa" placeholder="Pago Repartidor ($)" value="2500">
             <input type="number" id="p-propina" placeholder="Propina ($)" value="0">
             <button class="btn-verde" style="width: 100%; margin-top: 8px;" onclick="cargarPedidoReal()">Despachar Pedido</button>
         </div>
 
         <div class="caja" style="flex: 1.5;">
-            <h2>📦 Pedidos en Curso e Historial (En vivo)</h2>
+            <h2>📦 Pedidos en Curso e Historial</h2>
             <div id="lista-pedidos"></div>
         </div>
 
@@ -73,28 +127,33 @@
 </div>
 <script>
 const API_URL = window.location.origin;
+const COBRO_FRANQUICIA = 3800;
 let claveGuardada = sessionStorage.getItem("admin_clave") || "";
 let intervalo = null;
+let filtroActual = "hoy";
 
 if (claveGuardada) mostrarPanel();
 
+function cambiarFiltro(nuevoFiltro) {
+    filtroActual = nuevoFiltro;
+    document.querySelectorAll(".filtros-tiempo button").forEach(b => b.classList.remove("activo"));
+    document.getElementById(`btn-${nuevoFiltro}`).classList.add("activo");
+    cargarDatos();
+}
+
 async function ingresarAdmin() {
     const clave = document.getElementById("clave-input").value;
-    try {
-        const res = await fetch(`${API_URL}/login/admin`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ clave })
-        });
-        if (res.ok) {
-            claveGuardada = clave;
-            sessionStorage.setItem("admin_clave", clave);
-            mostrarPanel();
-        } else {
-            alert("Clave incorrecta");
-        }
-    } catch (e) {
-        alert("No se puede conectar con el servidor Python. Verifica que la ventana negra de uvicorn esté abierta.");
+    const res = await fetch(`${API_URL}/login/admin`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ clave })
+    });
+    if (res.ok) {
+        claveGuardada = clave;
+        sessionStorage.setItem("admin_clave", clave);
+        mostrarPanel();
+    } else {
+        alert("Clave incorrecta");
     }
 }
 
@@ -102,13 +161,27 @@ function mostrarPanel() {
     document.getElementById("pantalla-login").style.display = "none";
     document.getElementById("pantalla-panel").style.display = "block";
     cargarDatos();
-    intervalo = setInterval(cargarDatos, 3000);
+    intervalo = setInterval(cargarDatos, 4000);
 }
 
 function cerrarSesion() {
     sessionStorage.removeItem("admin_clave");
     clearInterval(intervalo);
     location.reload();
+}
+
+function cumpleFiltroFecha(fechaStr) {
+    if (filtroActual === "todo" || !fechaStr) return true;
+    const hoy = new Date();
+    hoy.setHours(0, 0, 0, 0);
+    const partes = fechaStr.split("-");
+    const fechaPed = new Date(partes[0], partes[1] - 1, partes[2]);
+    const diffDias = (hoy - fechaPed) / (1000 * 60 * 60 * 24);
+
+    if (filtroActual === "hoy") return diffDias === 0;
+    if (filtroActual === "semana") return diffDias >= 0 && diffDias <= 7;
+    if (filtroActual === "mes") return diffDias >= 0 && diffDias <= 30;
+    return true;
 }
 
 async function cargarDatos() {
@@ -123,6 +196,35 @@ async function cargarDatos() {
 
     const resPed = await fetch(`${API_URL}/pedidos`);
     const pedidos = await resPed.json();
+
+    const entregadosFiltrados = pedidos.filter(p => p.estado === "ENTREGADO" && cumpleFiltroFecha(p.fecha_creacion));
+    const cant = entregadosFiltrados.length;
+    const totalFranquicia = cant * COBRO_FRANQUICIA;
+    const totalTarifasRep = entregadosFiltrados.reduce((acc, p) => acc + p.tarifa_envio, 0);
+    const totalPropinas = entregadosFiltrados.reduce((acc, p) => acc + p.propina, 0);
+    const totalFlota = totalTarifasRep + totalPropinas;
+    const gananciaAdmin = totalFranquicia - totalTarifasRep;
+
+    document.getElementById("caja-cant").innerText = cant;
+    document.getElementById("caja-franquicia").innerText = `$${totalFranquicia.toLocaleString("es-AR")}`;
+    document.getElementById("caja-flota").innerText = `$${totalFlota.toLocaleString("es-AR")}`;
+    document.getElementById("caja-admin").innerText = `$${gananciaAdmin.toLocaleString("es-AR")}`;
+
+    document.getElementById("tabla-liquidacion").innerHTML = repartidores.map(r => {
+        const susPedidos = entregadosFiltrados.filter(p => p.repartidor_id === r.id);
+        const envios = susPedidos.reduce((acc, p) => acc + p.tarifa_envio, 0);
+        const prop = susPedidos.reduce((acc, p) => acc + p.propina, 0);
+        return `
+            <tr>
+                <td><strong>${r.nombre}</strong> (${r.vehiculo})</td>
+                <td>${susPedidos.length}</td>
+                <td>$${envios.toLocaleString("es-AR")}</td>
+                <td>$${prop.toLocaleString("es-AR")}</td>
+                <td style="color:#4caf50; font-weight:bold;">$${(envios + prop).toLocaleString("es-AR")}</td>
+            </tr>
+        `;
+    }).join("");
+
     document.getElementById("lista-pedidos").innerHTML = pedidos.map(p => {
         const esEntregado = p.estado === "ENTREGADO";
         const esPendiente = p.estado === "PENDIENTE";
@@ -139,9 +241,9 @@ async function cargarDatos() {
         return `
             <div class="pedido ${esEntregado ? 'entregado' : ''} ${esPendiente ? 'pendiente' : ''}">
                 <div style="display:flex; justify-content:space-between;"><strong>Orden #${p.orden_id}</strong><span class="badge">${p.estado}</span></div>
-                <small style="color:#555;">Ingresó: ${p.hora_creacion} ${p.hora_entrega ? '| Entregado: ' + p.hora_entrega : ''}</small><br>
+                <small style="color:#555;">Fecha: ${p.fecha_creacion || 'Hoy'} | Ingresó: ${p.hora_creacion} ${p.hora_entrega ? '| Entregado: ' + p.hora_entrega : ''}</small><br>
                 📍 <b>Retiro:</b> ${p.sucursal}<br>🏠 <b>Entrega:</b> ${p.direccion_cliente}<br>
-                💵 <b>Viaje:</b> $${p.tarifa_envio} | <b>Propina:</b> $${p.propina}<br>
+                💵 <b>Pago Repartidor:</b> $${p.tarifa_envio} | <b>Propina:</b> $${p.propina}<br>
                 🛵 <b>Repartidor:</b> ${p.repartidor_nombre || "⚠️ Sin asignar"}
                 ${controlesAdmin}
             </div>`;
@@ -211,4 +313,3 @@ async function quitarPedido(ordenId) {
 </script>
 </body>
 </html>
-
