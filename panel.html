@@ -3,8 +3,6 @@
 <head>
     <meta charset="UTF-8">
     <title>Central Operativa, Mapa en Vivo y Caja</title>
-       <link rel="stylesheet" href="https://unpkg.com" />
-    <script src="https://unpkg.com"></script>
     <style>
         body { font-family: 'Segoe UI', Arial, sans-serif; background: #f0f2f5; margin: 0; padding: 20px; }
         .login-box { max-width: 360px; margin: 100px auto; background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.15); text-align: center; }
@@ -153,6 +151,19 @@ if (claveGuardada) mostrarPanel();
 
 function iniciarMapa() {
     if (mapa) return;
+    if (typeof L === "undefined") {
+        const ruta = "https://cloudflare.com" + "/ajax/libs/leaflet/1.9.4";
+        const css = document.createElement("link");
+        css.rel = "stylesheet";
+        css.href = ruta + "/leaflet.css";
+        document.head.appendChild(css);
+
+        const js = document.createElement("script");
+        js.src = ruta + "/leaflet.js";
+        js.onload = () => iniciarMapa();
+        document.head.appendChild(js);
+        return;
+    }
     mapa = L.map('mapa-flota').setView([-34.6037, -58.3816], 13);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         attribution: '© OpenStreetMap'
