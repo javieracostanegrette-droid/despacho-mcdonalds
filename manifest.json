@@ -1,6 +1,6 @@
 {
-  "name": "McDelivery Flota Repartidor",
-  "short_name": "Repartidor",
+  "name": "Flota Delivery",
+  "short_name": "Delivery",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#141418",
@@ -10,7 +10,7 @@
       "src": "/icon.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any"
+      "purpose": "any maskable"
     }
   ]
 }
