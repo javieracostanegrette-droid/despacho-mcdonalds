@@ -333,7 +333,7 @@ async function cargarDatos() {
         const esEnt = p.estado === "ENTREGADO";
         let ctrl = "";
         if (!esEnt) {
-            const ops = repartidores.map(r => `<option value="${r.id}">${r.nombre} (${r.disponible ? 'Libre' : 'Ocupado'})</option>`).join("");
+        const ops = repartidores.map(r => `<option value="${r.id}">${r.nombre} (${r.disponible ? '🟢 Libre' : '🛵 En viaje - Dar Doblete'})</option>`).join("");
             ctrl = `<div style="margin-top:8px; display:flex; gap:5px;"><select id="sel-${p.orden_id}" style="margin:0;padding:4px;width:auto;">${ops}</select><button class="btn-azul" style="padding:5px 8px;font-size:12px;" onclick="asignarManual('${p.orden_id}')">Asignar</button>${p.repartidor_id ? `<button class="btn-naranja" onclick="quitarPedido('${p.orden_id}')">Quitar</button>` : ''}</div>`;
         }
         return `<div class="pedido ${esEnt ? 'entregado' : ''} ${p.estado === 'PENDIENTE' ? 'pendiente' : ''}">
