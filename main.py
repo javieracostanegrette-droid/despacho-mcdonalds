@@ -330,8 +330,6 @@ def asignar_manual(orden_id: str, repartidor_id: int, x_admin_key: Optional[str]
     cursor = get_db().cursor()
     cursor.execute("SELECT repartidor_id FROM pedidos WHERE orden_id = ?", (orden_id,))
     ped_actual = cursor.fetchone()
-    if ped_actual and ped_actual["repartidor_id"]:
-        cursor.execute("UPDATE repartidores SET disponible = 1 WHERE id = ?", (ped_actual["repartidor_id"],))
     cursor.execute("SELECT * FROM repartidores WHERE id = ?", (repartidor_id,))
     rep = cursor.fetchone()
     if not rep:
@@ -339,6 +337,10 @@ def asignar_manual(orden_id: str, repartidor_id: int, x_admin_key: Optional[str]
     rep_nombre = f"{rep['nombre']} ({rep['vehiculo']})"
     cursor.execute("UPDATE pedidos SET estado = 'ASIGNADO', repartidor_id = ?, repartidor_nombre = ? WHERE orden_id = ?", (repartidor_id, rep_nombre, orden_id))
     cursor.execute("UPDATE repartidores SET disponible = 0 WHERE id = ?", (repartidor_id,))
+    if ped_actual and ped_actual["repartidor_id"] and ped_actual["repartidor_id"] != repartidor_id:
+        cursor.execute("SELECT COUNT(*) as c FROM pedidos WHERE repartidor_id = ? AND estado != 'ENTREGADO'", (ped_actual["repartidor_id"],))
+        if cursor.fetchone()["c"] == 0:
+            cursor.execute("UPDATE repartidores SET disponible = 1 WHERE id = ?", (ped_actual["repartidor_id"],))
     return {"mensaje": "Pedido asignado"}
 
 @app.put("/pedidos/{orden_id}/quitar")
@@ -362,7 +364,9 @@ def cambiar_estado_pedido(orden_id: str, nuevo_estado: str):
     if nuevo_estado == "ENTREGADO":
         cursor.execute("UPDATE pedidos SET estado = 'ENTREGADO', hora_entrega = ? WHERE orden_id = ?", (datetime.now().strftime("%H:%M"), orden_id))
         if ped["repartidor_id"]:
-            cursor.execute("UPDATE repartidores SET disponible = 1 WHERE id = ?", (ped["repartidor_id"],))
+            cursor.execute("SELECT COUNT(*) as c FROM pedidos WHERE repartidor_id = ? AND estado != 'ENTREGADO'", (ped["repartidor_id"],))
+            if cursor.fetchone()["c"] == 0:
+                cursor.execute("UPDATE repartidores SET disponible = 1 WHERE id = ?", (ped["repartidor_id"],))
     else:
         cursor.execute("UPDATE pedidos SET estado = ? WHERE orden_id = ?", (nuevo_estado, orden_id))
     return {"mensaje": f"Estado actualizado a {nuevo_estado}"}
