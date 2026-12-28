@@ -366,7 +366,6 @@ async function enviarChatAdmin() {
     input.value = "";
     cargarChatAdmin();
 }
-
 async function cargarPedidoReal() {
     const orden_id = document.getElementById("p-orden").value.trim();
     const sucursal = document.getElementById("p-sucursal").value.trim();
@@ -385,17 +384,10 @@ async function cargarPedidoReal() {
     if (res.ok) {
         ["p-orden", "p-direccion", "p-piso", "p-tel-cliente", "p-productos"].forEach(id => document.getElementById(id).value = "");
         cargarDatos();
-    } else alert((await res.json()).detail);
-}
-
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-admin-key": claveGuardada },
-        body: JSON.stringify({ orden_id, sucursal, direccion_cliente, productos: prod ? [prod] : ["Pedido McDelivery"], tarifa_envio, propina })
-    });
-    if (res.ok) {
-        document.getElementById("p-orden").value = ""; document.getElementById("p-direccion").value = ""; document.getElementById("p-productos").value = "";
-        cargarDatos();
-    } else alert((await res.json()).detail);
+    } else {
+        const err = await res.json();
+        alert(err.detail);
+    }
 }
 
 async function crearRepartidor() {
@@ -416,7 +408,10 @@ async function crearRepartidor() {
         alert("Repartidor registrado");
         ["r-nombre", "r-telefono", "r-dni", "r-patente", "r-usuario", "r-pass"].forEach(id => document.getElementById(id).value = "");
         cargarDatos();
-    } else alert((await res.json()).detail);
+    } else {
+        const err = await res.json();
+        alert(err.detail);
+    }
 }
 
 async function eliminarRepartidor(id, nombre) {
