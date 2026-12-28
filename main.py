@@ -101,10 +101,13 @@ def init_db():
             hora_entrega TEXT,
             fecha_creacion TEXT
         )
-    """)
+       """)
+    try:
+        cursor.execute("ALTER TABLE pedidos ADD COLUMN fecha_creacion TEXT")
+    except Exception:
+        pass
     conn.commit()
     conn.close()
-
 init_db()
 
 def calcular_distancia_km(lat1, lon1, lat2, lon2):
