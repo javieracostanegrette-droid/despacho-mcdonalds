@@ -158,10 +158,10 @@ async function actualizarTodo() {
 
     const resPed = await fetch(`${API_URL}/pedidos`);
     const pedidos = await resPed.json();
-    const activo = pedidos.find(p => p.repartidor_id === repartidor.id && p.estado !== "ENTREGADO");
+      const activos = pedidos.filter(p => p.repartidor_id === repartidor.id && p.estado !== "ENTREGADO");
 
     const zona = document.getElementById("zona-viaje");
-    if (!activo) {
+    if (!activos.length) {
         ultimaOrdenNotificada = null;
         const enDescanso = repartidor.disponible === 0;
         zona.innerHTML = `
@@ -172,44 +172,50 @@ async function actualizarTodo() {
                     ${enDescanso ? '▶️ Volver a Activar Turno' : '⏸️ Pausar / Tomar Descanso'}
                 </button>
             </div>`;
-
     } else {
-        if (ultimaOrdenNotificada !== activo.orden_id) {
-            ultimaOrdenNotificada = activo.orden_id;
+        const ultimaOrden = activos[0].orden_id;
+        if (ultimaOrdenNotificada !== ultimaOrden) {
+            ultimaOrdenNotificada = ultimaOrden;
             tocarTimbre("pedido");
         }
+
+        zona.innerHTML = activos.map((activo, idx) => {
             const urlMaps = "https://www." + "google." + "com/maps/search/?api=1&query=" + encodeURIComponent(activo.direccion_cliente + ", Buenos Aires");
-        const telCliente = (activo.telefono_cliente || "").replace(/\D/g, "");
-        const msgWsp = encodeURIComponent(`Hola! Soy tu repartidor de McDelivery, ya estoy en la puerta con tu pedido #${activo.orden_id}.`);
-        const urlWspCliente = "https://wa." + "me/549" + telCliente + "?text=" + msgWsp;
+            const telCliente = (activo.telefono_cliente || "").replace(/\D/g, "");
+            const msgWsp = encodeURIComponent(`Hola! Soy tu repartidor de McDelivery, ya estoy en la puerta con tu pedido #${activo.orden_id}.`);
+            const urlWspCliente = "https://wa." + "me/549" + telCliente + "?text=" + msgWsp;
 
-        let botonesContacto = "";
-        if (telCliente) {
-            botonesContacto = `
-                <div style="display:flex; gap:8px; margin-top:8px;">
-                    <a href="${urlWspCliente}" target="_blank" class="btn btn-verde" style="margin:0; flex:1; padding:10px; font-size:13px;">📲 WhatsApp Cliente</a>
-                    <a href="tel:${telCliente}" class="btn btn-azul" style="margin:0; flex:1; padding:10px; font-size:13px;">📞 Llamar</a>
+            let botonesContacto = "";
+            if (telCliente) {
+                botonesContacto = `
+                    <div style="display:flex; gap:8px; margin-top:8px;">
+                        <a href="${urlWspCliente}" target="_blank" class="btn btn-verde" style="margin:0; flex:1; padding:10px; font-size:13px;">📲 WhatsApp Cliente</a>
+                        <a href="tel:${telCliente}" class="btn btn-azul" style="margin:0; flex:1; padding:10px; font-size:13px;">📞 Llamar</a>
+                    </div>`;
+            }
+
+            let botonPaso = "";
+            if (activo.estado === "ASIGNADO") botonPaso = `<button class="btn btn-naranja" onclick="cambiarEstado('${activo.orden_id}', 'EN_LOCAL')">📍 Llegué al McDonald's</button>`;
+            else if (activo.estado === "EN_LOCAL") botonPaso = `<button class="btn btn-amarillo" onclick="cambiarEstado('${activo.orden_id}', 'EN_CAMINO')">🍔 Retiré el Pedido</button>`;
+            else if (activo.estado === "EN_CAMINO") botonPaso = `<button class="btn btn-verde" onclick="cambiarEstado('${activo.orden_id}', 'ENTREGADO')">✅ Confirmar Entrega</button>`;
+
+            return `
+                <div class="tarjeta-pedido" style="margin-bottom: 12px;">
+                    <div style="display:flex; justify-content:space-between; color:#ffbc0d; font-weight:bold;">
+                        <span>${activos.length > 1 ? `📦 Viaje ${idx + 1} de ${activos.length} — ` : ''}Orden #${activo.orden_id}</span>
+                        <span>${activo.estado}</span>
+                    </div>
+                    <p style="margin:6px 0;">🍔 <b>Retirar:</b> ${activo.sucursal}</p>
+                    <p style="margin:6px 0;">🏠 <b>Entregar:</b> ${activo.direccion_cliente}</p>
+                    ${activo.piso_depto ? `<p style="margin:6px 0; background:#22222a; padding:6px 10px; border-radius:6px; color:#ffbc0d;">🏢 <b>Piso / Depto:</b> ${activo.piso_depto}</p>` : ''}
+                    <p style="margin:6px 0;">💵 <b>Ganancia:</b> $${activo.tarifa_envio} + $${activo.propina} propina</p>
+                    <a href="${urlMaps}" target="_blank" class="btn btn-azul">🗺️ Abrir Ruta en Google Maps</a>
+                    ${botonesContacto}
+                    ${botonPaso}
                 </div>`;
-        }
-
-        let botonPaso = "";
-        if (activo.estado === "ASIGNADO") botonPaso = `<button class="btn btn-naranja" onclick="cambiarEstado('${activo.orden_id}', 'EN_LOCAL')">📍 Llegué al McDonald's</button>`;
-        else if (activo.estado === "EN_LOCAL") botonPaso = `<button class="btn btn-amarillo" onclick="cambiarEstado('${activo.orden_id}', 'EN_CAMINO')">🍔 Retiré el Pedido</button>`;
-        else if (activo.estado === "EN_CAMINO") botonPaso = `<button class="btn btn-verde" onclick="cambiarEstado('${activo.orden_id}', 'ENTREGADO')">✅ Confirmar Entrega</button>`;
-
-        zona.innerHTML = `
-            <div class="tarjeta-pedido">
-                <div style="display:flex; justify-content:space-between; color:#ffbc0d; font-weight:bold;"><span>Orden #${activo.orden_id}</span><span>${activo.estado}</span></div>
-                <p style="margin:6px 0;">🍔 <b>Retirar:</b> ${activo.sucursal}</p>
-                <p style="margin:6px 0;">🏠 <b>Entregar:</b> ${activo.direccion_cliente}</p>
-                ${activo.piso_depto ? `<p style="margin:6px 0; background:#22222a; padding:6px 10px; border-radius:6px; color:#ffbc0d;">🏢 <b>Piso / Depto:</b> ${activo.piso_depto}</p>` : ''}
-                <p style="margin:6px 0;">💵 <b>Ganancia:</b> $${activo.tarifa_envio} + $${activo.propina} propina</p>
-                <a href="${urlMaps}" target="_blank" class="btn btn-azul">🗺️ Abrir Ruta en Google Maps</a>
-                ${botonesContacto}
-                ${botonPaso}
-            </div>`;
-
+        }).join("");
     }
+
 
     const resChat = await fetch(`${API_URL}/mensajes/${repartidor.id}`);
     const mensajes = await resChat.json();
