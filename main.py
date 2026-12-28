@@ -118,6 +118,10 @@ def init_db():
     """)
     try: cursor.execute("ALTER TABLE pedidos ADD COLUMN fecha_creacion TEXT")
     except Exception: pass
+    for col in ["piso_depto", "telefono_cliente"]:
+        try: cursor.execute(f"ALTER TABLE pedidos ADD COLUMN {col} TEXT DEFAULT ''")
+        except Exception: pass
+
 
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS mensajes (
@@ -180,6 +184,8 @@ class PedidoEntrante(BaseModel):
     sucursal_lat: float = -34.5885
     sucursal_lon: float = -58.3974
     direccion_cliente: str
+    piso_depto: str = ""
+    telefono_cliente: str = ""
     productos: List[str]
     tarifa_envio: float
     propina: float = 0.0
@@ -292,12 +298,12 @@ def recibir_pedido(pedido: PedidoEntrante, x_admin_key: Optional[str] = Header(N
         rep_nombre = f"{mas_cercano['nombre']} ({mas_cercano['vehiculo']}) - a {dist} km"
         cursor.execute("UPDATE repartidores SET disponible = 0 WHERE id = ?", (rep_id,))
     ahora = datetime.now()
-    try:
+        try:
         cursor.execute("""
-            INSERT INTO pedidos (orden_id, sucursal, sucursal_lat, sucursal_lon, direccion_cliente, productos, tarifa_envio, propina, estado, repartidor_id, repartidor_nombre, hora_creacion, fecha_creacion)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """, (pedido.orden_id, pedido.sucursal, pedido.sucursal_lat, pedido.sucursal_lon, pedido.direccion_cliente, json.dumps(pedido.productos), pedido.tarifa_envio, pedido.propina, estado, rep_id, rep_nombre, ahora.strftime("%H:%M"), ahora.strftime("%Y-%m-%d")))
-    except Exception:
+            INSERT INTO pedidos (orden_id, sucursal, sucursal_lat, sucursal_lon, direccion_cliente, piso_depto, telefono_cliente, productos, tarifa_envio, propina, estado, repartidor_id, repartidor_nombre, hora_creacion, fecha_creacion)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, (pedido.orden_id, pedido.sucursal, pedido.sucursal_lat, pedido.sucursal_lon, pedido.direccion_cliente, pedido.piso_depto.strip(), pedido.telefono_cliente.strip(), json.dumps(pedido.productos), pedido.tarifa_envio, pedido.propina, estado, rep_id, rep_nombre, ahora.strftime("%H:%M"), ahora.strftime("%Y-%m-%d")))
+
         raise HTTPException(status_code=400, detail="Ese N° de orden ya está registrado")
     return {"mensaje": "Pedido registrado", "estado": estado, "repartidor": rep_nombre}
 
