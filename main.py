@@ -24,6 +24,7 @@ CLAVE_SUPER_ADMIN = os.getenv("ADMIN_PASSWORD", "admin1234")
 CLAVE_WEBHOOK = os.getenv("WEBHOOK_SECRET", "McFlotaAuto2026")
 TURSO_URL = os.getenv("TURSO_URL", "").replace("libsql://", "https://")
 TURSO_TOKEN = os.getenv("TURSO_TOKEN", "")
+sesion_http = requests.Session()
 
 class FilaDict(dict):
     def __getitem__(self, key):
@@ -41,7 +42,7 @@ class TursoCursor:
             elif isinstance(p, int): args.append({"type": "integer", "value": str(p)})
             elif isinstance(p, float): args.append({"type": "float", "value": p})
             else: args.append({"type": "text", "value": str(p)})
-        res = requests.post(
+        res = sesion_http.post(
             f"{TURSO_URL}/v2/pipeline",
             headers={"Authorization": f"Bearer {TURSO_TOKEN}", "Content-Type": "application/json"},
             json={"requests": [{"type": "execute", "stmt": {"sql": sql, "args": args}}, {"type": "close"}]}
