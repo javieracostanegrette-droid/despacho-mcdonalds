@@ -5,7 +5,7 @@ import zlib
 import struct
 import requests
 from datetime import datetime
-from fastapi import FastAPI, HTTPException, Header
+from fastapi import FastAPI, HTTPException, Header, Request)
 from fastapi.responses import FileResponse, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
@@ -291,30 +291,51 @@ def resumen_repartidor(rep_id: int):
     return res
 
 @app.post("/webhook/mcdonalds")
-def recibir_pedido(pedido: PedidoEntrante, token: Optional[str] = None, x_admin_key: Optional[str] = Header(None)):
+async def recibir_pedido(request: Request, token: Optional[str] = None, x_admin_key: Optional[str] = Header(None)):
     if token != CLAVE_WEBHOOK and x_admin_key != CLAVE_WEBHOOK:
         verificar_cualquier_admin(x_admin_key)
+
+    datos = await request.json()
+    orden_id = str(datos.get("orden_id") or datos.get("order_id") or datos.get("id") or f"AUTO-{int(datetime.now().timestamp())}")
+    sucursal = str(datos.get("sucursal") or datos.get("store") or "McDonald's Av. Santa Fe 2468")
+    sucursal_lat = float(datos.get("sucursal_lat") or -34.5945)
+    sucursal_lon = float(datos.get("sucursal_lon") or -58.4024)
+    direccion_cliente = str(datos.get("direccion_cliente") or datos.get("address") or datos.get("direccion") or "").strip()
+    if not direccion_cliente:
+        raise HTTPException(status_code=400, detail="Falta la dirección de entrega")
+
+    piso_depto = str(datos.get("piso_depto") or datos.get("floor") or datos.get("depto") or "").strip()
+    telefono_cliente = str(datos.get("telefono_cliente") or datos.get("phone") or datos.get("telefono") or "").strip()
+    productos_raw = datos.get("productos") or datos.get("items") or ["Pedido McDelivery"]
+    productos = productos_raw if isinstance(productos_raw, list) else [str(productos_raw)]
+    tarifa_envio = float(datos.get("tarifa_envio") or datos.get("fee") or 2500)
+    propina = float(datos.get("propina") or datos.get("tip") or 0)
+
     cursor = get_db().cursor()
     cursor.execute("SELECT * FROM repartidores WHERE disponible = 1")
-    libres = [dict(r) for r in cursor.fetchall()]
-    estado, rep_id, rep_nombre = "PENDIENTE", None, None
+    libres = cursor.fetchall()
+
+    rep_id = None
+    rep_nombre = None
+    estado = "PENDIENTE"
+
     if libres:
-        libres.sort(key=lambda r: calcular_distancia_km(r["lat"], r["lon"], pedido.sucursal_lat, pedido.sucursal_lon))
-        mas_cercano = libres[0]
-        dist = round(calcular_distancia_km(mas_cercano["lat"], mas_cercano["lon"], pedido.sucursal_lat, pedido.sucursal_lon), 2)
+        mejor_rep = min(libres, key=lambda r: calcular_distancia(sucursal_lat, sucursal_lon, r["lat"], r["lon"]))
+        rep_id = mejor_rep["id"]
+        rep_nombre = f"{mejor_rep['nombre']} ({mejor_rep['vehiculo']})"
         estado = "ASIGNADO"
-        rep_id = mas_cercano["id"]
-        rep_nombre = f"{mas_cercano['nombre']} ({mas_cercano['vehiculo']}) - a {dist} km"
         cursor.execute("UPDATE repartidores SET disponible = 0 WHERE id = ?", (rep_id,))
+
     ahora = datetime.now()
     try:
         cursor.execute("""
             INSERT INTO pedidos (orden_id, sucursal, sucursal_lat, sucursal_lon, direccion_cliente, piso_depto, telefono_cliente, productos, tarifa_envio, propina, estado, repartidor_id, repartidor_nombre, hora_creacion, fecha_creacion)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """, (pedido.orden_id, pedido.sucursal, pedido.sucursal_lat, pedido.sucursal_lon, pedido.direccion_cliente, pedido.piso_depto.strip(), pedido.telefono_cliente.strip(), json.dumps(pedido.productos), pedido.tarifa_envio, pedido.propina, estado, rep_id, rep_nombre, ahora.strftime("%H:%M"), ahora.strftime("%Y-%m-%d")))
+        """, (orden_id, sucursal, sucursal_lat, sucursal_lon, direccion_cliente, piso_depto, telefono_cliente, json.dumps(productos), tarifa_envio, propina, estado, rep_id, rep_nombre, ahora.strftime("%H:%M"), ahora.strftime("%Y-%m-%d")))
     except Exception:
         raise HTTPException(status_code=400, detail="Ese N° de orden ya está registrado")
-    return {"mensaje": "Pedido registrado", "estado": estado, "repartidor": rep_nombre}
+
+    return {"mensaje": "Pedido registrado", "orden_id": orden_id, "estado": estado, "repartidor": rep_nombre}
 
 @app.get("/pedidos")
 def listar_pedidos():
