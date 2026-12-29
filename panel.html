@@ -128,25 +128,39 @@
             </div>
             <div id="lista-pedidos"></div>
 
-        <div class="caja">
-            <h2>🛵 Registrar Repartidor</h2>
-            <input type="text" id="r-nombre" placeholder="Nombre completo">
-            <input type="text" id="r-telefono" placeholder="Teléfono WhatsApp (ej. 1155443322)">
-            <input type="text" id="r-dni" placeholder="DNI">
-            <input type="text" id="r-patente" placeholder="Patente vehículo (si aplica)">
-            <input type="text" id="r-usuario" placeholder="Usuario acceso">
-            <input type="text" id="r-pass" placeholder="Contraseña">
-            <select id="r-vehiculo">
-                <option value="Moto">Moto</option>
-                <option value="Bici">Bici</option>
-                <option value="Auto">Auto</option>
-            </select>
-            <button class="btn-azul" style="width: 100%; margin-bottom: 12px;" onclick="crearRepartidor()">Guardar Repartidor</button>
-            <h2>👥 Flota y Contacto</h2>
-            <div id="lista-repartidores"></div>
+               <div class="caja">
+            <h2>🛵 Gestión de Flota</h2>
+            <div class="tabs-pedidos">
+                <button id="tab-flota-lista" class="tab-btn activa" onclick="cambiarTabFlota('lista')">👥 Flota (0)</button>
+                <button id="tab-flota-nuevo" class="tab-btn" onclick="cambiarTabFlota('nuevo')">➕ Registrar Nuevo</button>
+            </div>
+
+            <div id="vista-flota-lista">
+                <div id="lista-repartidores"></div>
+            </div>
+
+            <div id="vista-flota-nuevo" style="display: none;">
+                <input type="text" id="r-nombre" placeholder="Nombre completo">
+                <div style="display: flex; gap: 6px;">
+                    <input type="text" id="r-telefono" placeholder="WhatsApp (ej. 1155443322)">
+                    <input type="text" id="r-dni" placeholder="DNI">
+                </div>
+                <div style="display: flex; gap: 6px;">
+                    <input type="text" id="r-patente" placeholder="Patente (si aplica)">
+                    <select id="r-vehiculo">
+                        <option value="Moto">Moto</option>
+                        <option value="Bici">Bici</option>
+                        <option value="Auto">Auto</option>
+                    </select>
+                </div>
+                <div style="display: flex; gap: 6px;">
+                    <input type="text" id="r-usuario" placeholder="Usuario acceso">
+                    <input type="text" id="r-pass" placeholder="Contraseña">
+                </div>
+                <button class="btn-azul" style="width: 100%; margin-top: 6px;" onclick="crearRepartidor()">Guardar Repartidor</button>
+            </div>
         </div>
-    </div>
-</div>
+
 <script>
 const API_URL = window.location.origin;
 const COBRO_FRANQUICIA = 3800;
@@ -165,7 +179,12 @@ function cambiarTabPedidos(tab) {
     document.getElementById(`tab-${tab}`).classList.add("activa");
     cargarDatos();
 }
-
+    function cambiarTabFlota(tab) {
+    document.getElementById("tab-flota-lista").classList.toggle("activa", tab === "lista");
+    document.getElementById("tab-flota-nuevo").classList.toggle("activa", tab === "nuevo");
+    document.getElementById("vista-flota-lista").style.display = tab === "lista" ? "block" : "none";
+    document.getElementById("vista-flota-nuevo").style.display = tab === "nuevo" ? "block" : "none";
+}
 
 if (claveGuardada) mostrarPanel();
 
@@ -313,7 +332,7 @@ async function cargarDatos() {
     selChat.innerHTML = repartidores.map(r => `<option value="${r.id}">${r.nombre} (${r.vehiculo})</option>`).join("");
     if (valPrevio) selChat.value = valPrevio;
     if (selChat.value) cargarChatAdmin();
-
+    document.getElementById("tab-flota-lista").innerText = `👥 Flota (${repartidores.length})`;
     document.getElementById("lista-repartidores").innerHTML = repartidores.map(r => {
         const telLimpio = (r.telefono || "").replace(/\D/g, "");
         const btnWsp = telLimpio ? `<a href="https://wa.me{telLimpio}" target="_blank" class="btn-wsp">📲 WhatsApp (${r.telefono})</a>` : `<small style="color:#999;">Sin teléfono</small>`;
@@ -452,6 +471,7 @@ async function crearRepartidor() {
         alert("Repartidor registrado");
         ["r-nombre", "r-telefono", "r-dni", "r-patente", "r-usuario", "r-pass"].forEach(id => document.getElementById(id).value = "");
         cargarDatos();
+        cambiarTabFlota('lista');
     } else {
         const err = await res.json();
         alert(err.detail);
