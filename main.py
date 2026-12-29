@@ -362,15 +362,27 @@ def cambiar_estado_pedido(orden_id: str, nuevo_estado: str):
     ped = cursor.fetchone()
     if not ped:
         raise HTTPException(status_code=404, detail="Pedido no encontrado")
+
     if nuevo_estado == "ENTREGADO":
         cursor.execute("UPDATE pedidos SET estado = 'ENTREGADO', hora_entrega = ? WHERE orden_id = ?", (datetime.now().strftime("%H:%M"), orden_id))
-        if ped["repartidor_id"]:
-            cursor.execute("SELECT COUNT(*) as c FROM pedidos WHERE repartidor_id = ? AND estado != 'ENTREGADO'", (ped["repartidor_id"],))
+        rep_id = ped["repartidor_id"]
+        if rep_id:
+            cursor.execute("SELECT COUNT(*) as c FROM pedidos WHERE repartidor_id = ? AND estado != 'ENTREGADO'", (rep_id,))
             if cursor.fetchone()["c"] == 0:
-                cursor.execute("UPDATE repartidores SET disponible = 1 WHERE id = ?", (ped["repartidor_id"],))
+                cursor.execute("SELECT orden_id FROM pedidos WHERE estado = 'PENDIENTE' ORDER BY rowid ASC LIMIT 1")
+                siguiente_en_fila = cursor.fetchone()
+                if siguiente_en_fila:
+                    cursor.execute("SELECT nombre, vehiculo FROM repartidores WHERE id = ?", (rep_id,))
+                    rep = cursor.fetchone()
+                    rep_nombre = f"{rep['nombre']} ({rep['vehiculo']}) - De fila"
+                    cursor.execute("UPDATE pedidos SET estado = 'ASIGNADO', repartidor_id = ?, repartidor_nombre = ? WHERE orden_id = ?", (rep_id, rep_nombre, siguiente_en_fila["orden_id"]))
+                else:
+                    cursor.execute("UPDATE repartidores SET disponible = 1 WHERE id = ?", (rep_id,))
     else:
         cursor.execute("UPDATE pedidos SET estado = ? WHERE orden_id = ?", (nuevo_estado, orden_id))
+
     return {"mensaje": f"Estado actualizado a {nuevo_estado}"}
+
 
 @app.post("/mensajes")
 def enviar_mensaje(msg: NuevoMensaje):
