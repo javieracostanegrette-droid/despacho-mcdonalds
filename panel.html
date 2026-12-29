@@ -38,6 +38,10 @@
         .msg-a { align-self: flex-end; background: #dcedc8; padding: 6px 10px; border-radius: 8px; }
         .super-admin-box { background: #fff8e1; border: 2px solid #ffbc0d; border-radius: 10px; padding: 15px; margin-bottom: 20px; }
         #mapa-flota { height: 280px; width: 100%; border-radius: 10px; margin-bottom: 15px; border: 2px solid #ddd; z-index: 1; }
+        .tabs-pedidos { display: flex; gap: 6px; margin-bottom: 12px; }
+        .tab-btn { flex: 1; padding: 9px 6px; border: none; border-radius: 8px; background: #e0e0e0; color: #333; font-size: 13px; font-weight: bold; cursor: pointer; }
+        .tab-btn.activa { background: #1e1e26; color: #ffbc0d; }
+
     </style>
 </head>
 <body>
@@ -116,9 +120,13 @@
         <div class="caja" style="flex: 1.5;">
             <h2>🗺️ Mapa GPS de Flota en Vivo</h2>
             <div id="mapa-flota"></div>
-            <h2>📦 Pedidos en Curso e Historial</h2>
+            <h2>📦 Gestión de Pedidos</h2>
+            <div class="tabs-pedidos">
+                <button id="tab-cola" class="tab-btn activa" onclick="cambiarTabPedidos('cola')">⏳ En Cola (0)</button>
+                <button id="tab-curso" class="tab-btn" onclick="cambiarTabPedidos('curso')">🛵 En Curso (0)</button>
+                <button id="tab-entregados" class="tab-btn" onclick="cambiarTabPedidos('entregados')">✅ Entregados (0)</button>
+            </div>
             <div id="lista-pedidos"></div>
-        </div>
 
         <div class="caja">
             <h2>🛵 Registrar Repartidor</h2>
