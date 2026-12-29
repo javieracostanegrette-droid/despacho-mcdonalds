@@ -352,11 +352,14 @@ async function cargarDatos() {
             💵 Pago: $${p.tarifa_envio} | Propina: $${p.propina} | 🛵 <b>${p.repartidor_nombre || 'Sin asignar'}</b>${ctrl}
         </div>`;
     }).join("");
-            } finally {
+    } finally {
         cargandoAhora = false;
     }
+ }
+    
 
 async function cargarChatAdmin() {
+
     const repId = document.getElementById("chat-rep-select").value;
     if (!repId) return;
     const res = await fetch(`${API_URL}/mensajes/${repId}`);
