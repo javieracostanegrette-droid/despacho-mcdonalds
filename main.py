@@ -183,8 +183,8 @@ class NuevoRepartidor(BaseModel):
 class PedidoEntrante(BaseModel):
     orden_id: str
     sucursal: str
-    sucursal_lat: float = -34.5885
-    sucursal_lon: float = -58.3974
+    sucursal_lat: float = -34.5945
+    sucursal_lon: float = -58.4024
     direccion_cliente: str
     piso_depto: str = ""
     telefono_cliente: str = ""
