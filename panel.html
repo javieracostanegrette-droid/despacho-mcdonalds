@@ -58,7 +58,11 @@
             <h1>🍔 Central Operativa McDelivery</h1>
             <small id="badge-rol" style="font-weight: bold; color: #555;"></small>
         </div>
-        <button onclick="cerrarSesion()" style="background: #666; color: white;">Cerrar Sesión</button>
+        <div style="display: flex; gap: 8px;">
+            <button onclick="mostrarConexionAPI()" style="background: #1976d2; color: white;">🔗 Conexión Automática</button>
+            <button onclick="cerrarSesion()" style="background: #666; color: white;">Cerrar Sesión</button>
+        </div>
+
     </div>
 
     <div id="zona-super-admin" class="super-admin-box" style="display: none;">
@@ -510,6 +514,11 @@ async function exportarExcel() {
     a.href = URL.createObjectURL(blob);
     a.download = `Cierre_McDelivery_${filtroActual}.csv`;
     a.click();
+}
+function mostrarConexionAPI() {
+    const urlWebhook = `${API_URL}/webhook/mcdonalds?token=McFlotaAuto2026`;
+    navigator.clipboard?.writeText(urlWebhook);
+    alert(`🔗 CONEXIÓN AUTOMÁTICA LISTA (Copiada al portapapeles)\n\nURL Webhook (POST):\n${urlWebhook}\n\nPásale este enlace al técnico o integrador del local (Fudo, Maxirest, MasDelivery, Make o WhatsApp Bot) para que envíen los pedidos en piloto automático.`);
 }
 
 </script>
