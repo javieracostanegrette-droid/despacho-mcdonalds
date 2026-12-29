@@ -22,6 +22,7 @@ app.add_middleware(
 
 CLAVE_SUPER_ADMIN = os.getenv("ADMIN_PASSWORD", "admin1234")
 CLAVE_WEBHOOK = os.getenv("WEBHOOK_SECRET", "McFlotaAuto2026")
+CLAVE_LOCAL = os.getenv("CLAVE_LOCAL", "santafe2026")
 TURSO_URL = os.getenv("TURSO_URL", "").replace("libsql://", "https://")
 TURSO_TOKEN = os.getenv("TURSO_TOKEN", "")
 sesion_http = requests.Session()
@@ -426,6 +427,16 @@ def abrir_app_repartidor():
 @app.get("/admin")
 def abrir_panel_admin():
     return FileResponse("panel.html")
+@app.get("/local")
+def ver_portal_local():
+    return FileResponse("local.html")
+
+@app.post("/auth/local")
+def login_local(datos: LoginAdmin):
+    if datos.clave == CLAVE_LOCAL or datos.clave == CLAVE_SUPER_ADMIN:
+        return {"ok": True}
+    raise HTTPException(status_code=401, detail="Clave de local incorrecta")
+
 
 @app.get("/manifest.json")
 def obtener_manifest():
