@@ -156,7 +156,16 @@ let intervalo = null;
 let filtroActual = "hoy";
 let mapa = null;
 let marcadores = {};
-let cargandoAhora = false;
+let cargandoAhora = false; 
+let tabPedidosActual = "cola";
+
+function cambiarTabPedidos(tab) {
+    tabPedidosActual = tab;
+    document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("activa"));
+    document.getElementById(`tab-${tab}`).classList.add("activa");
+    cargarDatos();
+}
+
 
 if (claveGuardada) mostrarPanel();
 
@@ -343,10 +352,18 @@ async function cargarDatos() {
     }).join("");
 
     const enFila = pedidos.filter(p => p.estado === "PENDIENTE").reverse();
-    const otrosPedidos = pedidos.filter(p => p.estado !== "PENDIENTE");
-    const pedidosOrdenados = [...enFila, ...otrosPedidos];
+    const enCurso = pedidos.filter(p => p.estado !== "PENDIENTE" && p.estado !== "ENTREGADO");
+    const entregadosLista = pedidos.filter(p => p.estado === "ENTREGADO");
 
-    document.getElementById("lista-pedidos").innerHTML = (enFila.length ? `<div style="background:#ffebee; border:1px solid #d32f2f; color:#b71c1c; padding:10px; border-radius:8px; margin-bottom:12px; font-weight:bold;">⏳ Fila de Espera Activa: ${enFila.length} pedido(s) aguardando repartidor</div>` : '') + pedidosOrdenados.map((p, idx) => {
+    document.getElementById("tab-cola").innerText = `⏳ En Cola (${enFila.length})`;
+    document.getElementById("tab-curso").innerText = `🛵 En Curso (${enCurso.length})`;
+    document.getElementById("tab-entregados").innerText = `✅ Entregados (${entregadosLista.length})`;
+
+    let listaMostrar = enFila;
+    if (tabPedidosActual === "curso") listaMostrar = enCurso;
+    else if (tabPedidosActual === "entregados") listaMostrar = entregadosLista;
+
+    document.getElementById("lista-pedidos").innerHTML = listaMostrar.length ? listaMostrar.map((p, idx) => {
         const esEnt = p.estado === "ENTREGADO";
         const esPend = p.estado === "PENDIENTE";
         const tagFila = esPend ? `<span style="background:#d32f2f; color:#fff; padding:2px 7px; border-radius:6px; font-size:11px; margin-right:6px;">#${idx + 1} EN FILA</span>` : '';
@@ -363,7 +380,8 @@ async function cargarDatos() {
             📍 ${p.sucursal} -> 🏠 <b>${p.direccion_cliente}</b> ${p.piso_depto ? `(${p.piso_depto})` : ''} ${p.telefono_cliente ? `| 📞 ${p.telefono_cliente}` : ''}<br>
             💵 Pago: $${p.tarifa_envio} | Propina: $${p.propina} | 🛵 <b>${p.repartidor_nombre || 'En fila de espera'}</b>${ctrl}
         </div>`;
-    }).join("");
+    }).join("") : `<p style="text-align:center; color:#888; padding:20px;">No hay pedidos en esta sección.</p>`;
+
 
     } finally {
         cargandoAhora = false;
