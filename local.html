@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Portal de Facturación - McDelivery</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; background: #f4f4f9; color: #333; }
+        .login-box { max-width: 360px; margin: 80px auto; background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); text-align: center; }
+        .caja { background: white; padding: 20px; border-radius: 10px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); max-width: 900px; margin: 0 auto 20px auto; }
+        .panel-resumen { background: #1e1e26; color: white; padding: 20px; border-radius: 10px; max-width: 900px; margin: 0 auto 20px auto; }
+        .grid-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-top: 15px; }
+        .stat-card { background: #2b2b36; padding: 14px; border-radius: 8px; border-left: 4px solid #ffbc0d; }
+        .stat-card small { color: #bbb; font-size: 12px; display: block; }
+        .stat-card strong { font-size: 20px; color: #fff; margin-top: 4px; display: block; }
+        .filtros { display: flex; gap: 6px; flex-wrap: wrap; }
+        .filtros button { background: #2b2b36; color: #ccc; border: 1px solid #444; padding: 7px 12px; border-radius: 6px; cursor: pointer; font-weight: bold; }
+        .filtros button.activo { background: #ffbc0d; color: #000; border-color: #ffbc0d; }
+        input { width: 100%; padding: 10px; margin: 10px 0; border: 1px solid #ccc; border-radius: 6px; box-sizing: border-box; }
+        button.btn-rojo { background: #da291c; color: white; border: none; padding: 11px; border-radius: 6px; cursor: pointer; font-weight: bold; width: 100%; }
+        table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 14px; }
+        th, td { padding: 10px 8px; border-bottom: 1px solid #eee; text-align: left; }
+        th { background: #f8f8fb; color: #555; }
+    </style>
+</head>
+<body>
+
+<div id="vista-login" class="login-box">
+    <h2 style="color: #da291c; margin-top: 0;">🍔 Portal de Sucursal</h2>
+    <p style="font-size: 13px; color: #666;">Control de entregas y liquidación semanal</p>
+    <input type="password" id="clave-local" placeholder="Clave de sucursal" onkeydown="if(event.key==='Enter') entrarLocal()">
+    <button class="btn-rojo" onclick="entrarLocal()">Ingresar</button>
+</div>
+
+<div id="vista-portal" style="display: none;">
+    <div style="max-width: 900px; margin: 0 auto 15px auto; display: flex; justify-content: space-between; align-items: center;">
+        <h2 style="margin: 0;">📊 Resumen de Entregas - Av. Santa Fe 2468</h2>
+        <button onclick="salirLocal()" style="background: #666; color: white; border: none; padding: 8px 12px; border-radius: 6px; cursor: pointer;">Salir</button>
+    </div>
+
+    <div class="panel-resumen">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+            <h3 style="margin: 0; color: #ffbc0d;">💰 Liquidación del Período ($3.800 / envío)</h3>
+            <div class="filtros">
+                <button id="f-hoy" class="activo" onclick="cambiarPeriodo('hoy')">Hoy</button>
+                <button id="f-semana" onclick="cambiarPeriodo('semana')">Semana (7d)</button>
+                <button id="f-mes" onclick="cambiarPeriodo('mes')">Mes (30d)</button>
+                <button id="f-todo" onclick="cambiarPeriodo('todo')">Total</button>
+                <button onclick="descargarExcelLocal()" style="background: #2e7d32; color: white; border: none;">📥 Descargar Excel</button>
+            </div>
+        </div>
+        <div class="grid-stats">
+            <div class="stat-card"><small>Pedidos Entregados</small><strong id="l-cant">0</strong></div>
+            <div class="stat-card" style="border-color: #2196f3;"><small>Subtotal Envíos ($3.800)</small><strong id="l-envios">$0</strong></div>
+            <div class="stat-card" style="border-color: #9c27b0;"><small>Propinas a Rendir</small><strong id="l-propinas">$0</strong></div>
+            <div class="stat-card" style="border-color: #4caf50;"><small>Total a Abonar</small><strong id="l-total" style="color: #4caf50;">$0</strong></div>
+        </div>
+    </div>
+
+    <div class="caja">
+        <h3 style="margin-top: 0;">📋 Detalle de Envíos Completados</h3>
+        <table>
+            <thead>
+                <tr>
+                    <th>Fecha y Hora</th>
+                    <th>N° Orden</th>
+                    <th>Dirección de Entrega</th>
+                    <th>Envío</th>
+                    <th>Propina</th>
+                    <th>Subtotal</th>
+                </tr>
+            </thead>
+            <tbody id="tabla-entregas"></tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+const API_URL = window.location.origin;
+const TARIFA_LOCAL = 3800;
+let periodoActual = "semana";
+
+if (sessionStorage.getItem("local_ok")) {
+    document.getElementById("vista-login").style.display = "none";
+    document.getElementById("vista-portal").style.display = "block";
+    cambiarPeriodo("semana");
+}
+
+async function entrarLocal() {
+    const clave = document.getElementById("clave-local").value;
+    const res = await fetch(`${API_URL}/auth/local`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ clave })
+    });
+    if (res.ok) {
+        sessionStorage.setItem("local_ok", "1");
+        document.getElementById("vista-login").style.display = "none";
+        document.getElementById("vista-portal").style.display = "block";
+        cambiarPeriodo("semana");
+    } else alert("Clave incorrecta");
+}
+
+function salirLocal() {
+    sessionStorage.removeItem("local_ok");
+    location.reload();
+}
+
+function cambiarPeriodo(p) {
+    periodoActual = p;
+    document.querySelectorAll(".filtros button[id^='f-']").forEach(b => b.classList.remove("activo"));
+    document.getElementById(`f-${p}`).classList.add("activo");
+    cargarResumenLocal();
+}
+
+function enRango(fechaStr) {
+    if (periodoActual === "todo" || !fechaStr) return true;
+    const hoy = new Date(); hoy.setHours(0,0,0,0);
+    const [a, m, d] = fechaStr.split("-").map(Number);
+    const f = new Date(a, m - 1, d);
+    const dias = (hoy - f) / (1000 * 60 * 60 * 24);
+    if (periodoActual === "hoy") return dias === 0;
+    if (periodoActual === "semana") return dias >= 0 && dias < 7;
+    if (periodoActual === "mes") return dias >= 0 && dias < 30;
+    return true;
+}
+
+async function cargarResumenLocal() {
+    const res = await fetch(`${API_URL}/pedidos`);
+    const pedidos = await res.json();
+    const entregados = pedidos.filter(p => p.estado === "ENTREGADO" && enRango(p.fecha_creacion));
+
+    let totalEnvios = 0, totalPropinas = 0;
+    entregados.forEach(p => {
+        totalEnvios += TARIFA_LOCAL;
+        totalPropinas += (p.propina || 0);
+    });
+
+    document.getElementById("l-cant").innerText = entregados.length;
+    document.getElementById("l-envios").innerText = `$${totalEnvios.toLocaleString("es-AR")}`;
+    document.getElementById("l-propinas").innerText = `$${totalPropinas.toLocaleString("es-AR")}`;
+    document.getElementById("l-total").innerText = `$${(totalEnvios + totalPropinas).toLocaleString("es-AR")}`;
+
+    document.getElementById("tabla-entregas").innerHTML = entregados.length ? entregados.map(p => `
+        <tr>
+            <td>${p.fecha_creacion || ''} ${p.hora_entrega || p.hora_creacion || ''}</td>
+            <td><strong>#${p.orden_id}</strong></td>
+            <td>${p.direccion_cliente} ${p.piso_depto ? `(${p.piso_depto})` : ''}</td>
+            <td>$${TARIFA_LOCAL.toLocaleString("es-AR")}</td>
+            <td>$${(p.propina || 0).toLocaleString("es-AR")}</td>
+            <td><strong>$${(TARIFA_LOCAL + (p.propina || 0)).toLocaleString("es-AR")}</strong></td>
+        </tr>
+    `).join("") : `<tr><td colspan="6" style="text-align:center; color:#888; padding:20px;">No hay entregas registradas en este período.</td></tr>`;
+}
+
+async function descargarExcelLocal() {
+    const res = await fetch(`${API_URL}/pedidos`);
+    const pedidos = await res.json();
+    const entregados = pedidos.filter(p => p.estado === "ENTREGADO" && enRango(p.fecha_creacion));
+    if (!entregados.length) return alert("No hay entregas en este período.");
+    let csv = "Fecha;Hora_Entrega;Orden;Direccion;Tarifa_Envio;Propina;Total_Pedido\n";
+    entregados.forEach(p => {
+        const sub = TARIFA_LOCAL + (p.propina || 0);
+        csv += `${p.fecha_creacion || ''};${p.hora_entrega || ''};${p.orden_id};${p.direccion_cliente};${TARIFA_LOCAL};${p.propina || 0};${sub}\n`;
+    });
+    const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `Liquidacion_McDelivery_${periodoActual}.csv`;
+    a.click();
+}
+
+setInterval(() => { if (sessionStorage.getItem("local_ok")) cargarResumenLocal(); }, 10000);
+</script>
+</body>
+</html>
