@@ -334,8 +334,14 @@ async function cargarDatos() {
         return `<tr><td><b>${r.nombre}</b></td><td>${sus.length}</td><td>$${env.toLocaleString("es-AR")}</td><td>$${pr.toLocaleString("es-AR")}</td><td style="color:#4caf50;font-weight:bold;">$${(env+pr).toLocaleString("es-AR")}</td></tr>`;
     }).join("");
 
-    document.getElementById("lista-pedidos").innerHTML = pedidos.map(p => {
+    const enFila = pedidos.filter(p => p.estado === "PENDIENTE").reverse();
+    const otrosPedidos = pedidos.filter(p => p.estado !== "PENDIENTE");
+    const pedidosOrdenados = [...enFila, ...otrosPedidos];
+
+    document.getElementById("lista-pedidos").innerHTML = (enFila.length ? `<div style="background:#ffebee; border:1px solid #d32f2f; color:#b71c1c; padding:10px; border-radius:8px; margin-bottom:12px; font-weight:bold;">⏳ Fila de Espera Activa: ${enFila.length} pedido(s) aguardando repartidor</div>` : '') + pedidosOrdenados.map((p, idx) => {
         const esEnt = p.estado === "ENTREGADO";
+        const esPend = p.estado === "PENDIENTE";
+        const tagFila = esPend ? `<span style="background:#d32f2f; color:#fff; padding:2px 7px; border-radius:6px; font-size:11px; margin-right:6px;">#${idx + 1} EN FILA</span>` : '';
         let ctrl = "";
         if (!esEnt) {
             const selPrevio = document.getElementById(`sel-${p.orden_id}`);
@@ -343,15 +349,14 @@ async function cargarDatos() {
             const ops = repartidores.map(r => `<option value="${r.id}" ${String(r.id) === idElegido ? 'selected' : ''}>${r.nombre} (${r.disponible ? '🟢 Libre' : '🛵 En viaje - Doblete'})</option>`).join("");
             ctrl = `<div style="margin-top:8px; display:flex; gap:5px;"><select id="sel-${p.orden_id}" style="margin:0;padding:4px;width:auto;">${ops}</select><button class="btn-azul" style="padding:5px 8px;font-size:12px;" onclick="asignarManual('${p.orden_id}')">Asignar</button>${p.repartidor_id ? `<button class="btn-naranja" onclick="quitarPedido('${p.orden_id}')">Quitar</button>` : ''}</div>`;
         }
-
-        return `<div class="pedido ${esEnt ? 'entregado' : ''} ${p.estado === 'PENDIENTE' ? 'pendiente' : ''}">
-            <div style="display:flex;justify-content:space-between;"><strong>Orden #${p.orden_id}</strong><span class="badge">${p.estado}</span></div>
+        return `<div class="pedido ${esEnt ? 'entregado' : ''} ${esPend ? 'pendiente' : ''}">
+            <div style="display:flex;justify-content:space-between;"><div>${tagFila}<strong>Orden #${p.orden_id}</strong></div><span class="badge">${p.estado}</span></div>
             <small>${p.fecha_creacion || ''} ${p.hora_creacion} ${p.hora_entrega ? '-> ' + p.hora_entrega : ''}</small><br>
             📍 ${p.sucursal} -> 🏠 <b>${p.direccion_cliente}</b> ${p.piso_depto ? `(${p.piso_depto})` : ''} ${p.telefono_cliente ? `| 📞 ${p.telefono_cliente}` : ''}<br>
-
-            💵 Pago: $${p.tarifa_envio} | Propina: $${p.propina} | 🛵 <b>${p.repartidor_nombre || 'Sin asignar'}</b>${ctrl}
+            💵 Pago: $${p.tarifa_envio} | Propina: $${p.propina} | 🛵 <b>${p.repartidor_nombre || 'En fila de espera'}</b>${ctrl}
         </div>`;
     }).join("");
+
     } finally {
         cargandoAhora = false;
     }
