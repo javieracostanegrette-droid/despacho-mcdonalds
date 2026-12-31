@@ -4,6 +4,11 @@ import math
 import zlib
 import struct
 import requests
+from security_core import (
+    logger, verificar_rate_limit, crear_jwt, verificar_jwt,
+    validar_firma_webhook, ahora_ar_iso
+)
+
 from datetime import datetime
 from fastapi import FastAPI, HTTPException, Header, Request
 from fastapi.responses import FileResponse, Response
@@ -13,16 +18,20 @@ from typing import List, Optional
 
 app = FastAPI(title="Central Operativa McDelivery")
 
+ORIGENES_PERMITIDOS = [o.strip() for o in os.getenv("ALLOWED_ORIGINS", "https://central-delivery-s5z0.onrender.com").split(",") if o.strip()]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=ORIGENES_PERMITIDOS,
+    allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-CLAVE_SUPER_ADMIN = os.getenv("ADMIN_PASSWORD", "admin1234")
-CLAVE_WEBHOOK = os.getenv("WEBHOOK_SECRET", "McFlotaAuto2026")
-CLAVE_LOCAL = os.getenv("CLAVE_LOCAL", "santafe2026")
+
+CLAVE_SUPER_ADMIN = os.getenv("ADMIN_PASSWORD", "").strip()
+CLAVE_WEBHOOK = os.getenv("WEBHOOK_SECRET", "").strip()
+CLAVE_LOCAL = os.getenv("CLAVE_LOCAL", "").strip()
 TURSO_URL = os.getenv("TURSO_URL", "").replace("libsql://", "https://")
 TURSO_TOKEN = os.getenv("TURSO_TOKEN", "")
 sesion_http = requests.Session()
@@ -101,6 +110,23 @@ def init_db():
         try: cursor.execute(f"ALTER TABLE repartidores ADD COLUMN {col} TEXT DEFAULT ''")
         except Exception: pass
 
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS webhook_eventos (
+            event_id TEXT PRIMARY KEY,
+            recibido_en TEXT NOT NULL
+        )
+    """)
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS order_events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            pedido_id TEXT NOT NULL,
+            estado_anterior TEXT,
+            estado_nuevo TEXT NOT NULL,
+            actor TEXT NOT NULL,
+            detalle TEXT DEFAULT '',
+            creado_en TEXT NOT NULL
+        )
+    """)
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS pedidos (
             orden_id TEXT PRIMARY KEY,
@@ -203,9 +229,15 @@ class NuevoMensaje(BaseModel):
     texto: str
 
 @app.post("/login/admin")
-def login_admin(datos: LoginAdmin):
+def login_admin(datos: LoginAdmin, request: Request):
+    verificar_rate_limit(request)
     rol = verificar_cualquier_admin(datos.clave)
-    return {"acceso": True, "rol": rol}
+    token = crear_jwt(rol=rol, actor=rol, horas_validez=12)
+    return {"acceso": True, "rol": rol, "token": token}
+
+@app.get("/health")
+def healthcheck():
+    return {"status": "ok", "ts": ahora_ar_iso()}
 
 @app.post("/administradores")
 def crear_sub_admin(datos: NuevoSubAdmin, x_admin_key: Optional[str] = Header(None)):
@@ -292,11 +324,23 @@ def resumen_repartidor(rep_id: int):
     return res
 
 @app.post("/webhook/mcdonalds")
-async def recibir_pedido(request: Request, token: Optional[str] = None, x_admin_key: Optional[str] = Header(None)):
-    if token != CLAVE_WEBHOOK and x_admin_key != CLAVE_WEBHOOK:
-        verificar_cualquier_admin(x_admin_key)
+async def recibir_pedido(request: Request, token: Optional[str] = None, x_admin_key: Optional[str] = Header(None), x_webhook_signature: Optional[str] = Header(None), x_event_id: Optional[str] = Header(None)):
+    raw_body = await request.body()
+    if not validar_firma_webhook(raw_body, x_webhook_signature or "", token or x_admin_key or ""):
+        try:
+            verificar_cualquier_admin(x_admin_key)
+        except Exception:
+            raise HTTPException(status_code=401, detail="Firma HMAC o clave de webhook inválida")
 
-    datos = await request.json()
+    datos = json.loads(raw_body.decode("utf-8"))
+    event_id = (x_event_id or str(datos.get("event_id") or "")).strip()
+    if event_id:
+        c_chk = get_db().cursor()
+        try:
+            c_chk.execute("INSERT INTO webhook_eventos (event_id, recibido_en) VALUES (?, ?)", (event_id, ahora_ar_iso()))
+        except Exception:
+            return {"mensaje": "Evento ya procesado (idempotente)", "event_id": event_id}
+
     orden_id = str(datos.get("orden_id") or datos.get("order_id") or datos.get("id") or f"AUTO-{int(datetime.now().timestamp())}")
     sucursal = str(datos.get("sucursal") or datos.get("store") or "McDonald's Av. Santa Fe 2468")
     sucursal_lat = float(datos.get("sucursal_lat") or -34.5945)
@@ -335,6 +379,10 @@ async def recibir_pedido(request: Request, token: Optional[str] = None, x_admin_
         """, (orden_id, sucursal, sucursal_lat, sucursal_lon, direccion_cliente, piso_depto, telefono_cliente, json.dumps(productos), tarifa_envio, propina, estado, rep_id, rep_nombre, ahora.strftime("%H:%M"), ahora.strftime("%Y-%m-%d")))
     except Exception:
         raise HTTPException(status_code=400, detail="Ese N° de orden ya está registrado")
+    cursor.execute(
+        "INSERT INTO order_events (pedido_id, estado_anterior, estado_nuevo, actor, detalle, creado_en) VALUES (?, ?, ?, ?, ?, ?)",
+        (orden_id, None, estado, "webhook_local", f"Asignado a {rep_nombre}" if rep_id else "En cola", ahora_ar_iso())
+    )
 
     return {"mensaje": "Pedido registrado", "orden_id": orden_id, "estado": estado, "repartidor": rep_nombre}
 
@@ -349,22 +397,37 @@ def listar_pedidos():
 
 @app.put("/pedidos/{orden_id}/asignar/{repartidor_id}")
 def asignar_manual(orden_id: str, repartidor_id: int, x_admin_key: Optional[str] = Header(None)):
-    verificar_cualquier_admin(x_admin_key)
+    rol = verificar_cualquier_admin(x_admin_key)
     cursor = get_db().cursor()
-    cursor.execute("SELECT repartidor_id FROM pedidos WHERE orden_id = ?", (orden_id,))
+    cursor.execute("SELECT estado, repartidor_id FROM pedidos WHERE orden_id = ?", (orden_id,))
     ped_actual = cursor.fetchone()
+    if not ped_actual:
+        raise HTTPException(status_code=404, detail="Pedido no encontrado")
     cursor.execute("SELECT * FROM repartidores WHERE id = ?", (repartidor_id,))
     rep = cursor.fetchone()
     if not rep:
         raise HTTPException(status_code=404, detail="Repartidor no encontrado")
+
     rep_nombre = f"{rep['nombre']} ({rep['vehiculo']})"
-    cursor.execute("UPDATE pedidos SET estado = 'ASIGNADO', repartidor_id = ?, repartidor_nombre = ? WHERE orden_id = ?", (repartidor_id, rep_nombre, orden_id))
+    cursor.execute(
+        "UPDATE pedidos SET estado = 'ASIGNADO', repartidor_id = ?, repartidor_nombre = ? WHERE orden_id = ? AND estado = ?",
+        (repartidor_id, rep_nombre, orden_id, ped_actual["estado"])
+    )
+    if cursor.rowcount == 0:
+        raise HTTPException(status_code=409, detail="El pedido ya fue tomado por otro despachador")
+
     cursor.execute("UPDATE repartidores SET disponible = 0 WHERE id = ?", (repartidor_id,))
-    if ped_actual and ped_actual["repartidor_id"] and ped_actual["repartidor_id"] != repartidor_id:
-        cursor.execute("SELECT COUNT(*) as c FROM pedidos WHERE repartidor_id = ? AND estado != 'ENTREGADO'", (ped_actual["repartidor_id"],))
+    if ped_actual["repartidor_id"] and ped_actual["repartidor_id"] != repartidor_id:
+        cursor.execute("SELECT COUNT(*) as c FROM pedidos WHERE repartidor_id = ? AND estado = 'ASIGNADO'", (ped_actual["repartidor_id"],))
         if cursor.fetchone()["c"] == 0:
             cursor.execute("UPDATE repartidores SET disponible = 1 WHERE id = ?", (ped_actual["repartidor_id"],))
+
+    cursor.execute(
+        "INSERT INTO order_events (pedido_id, estado_anterior, estado_nuevo, actor, detalle, creado_en) VALUES (?, ?, ?, ?, ?, ?)",
+        (orden_id, ped_actual["estado"], "ASIGNADO", rol, f"Reasignado a {rep_nombre}", ahora_ar_iso())
+    )
     return {"mensaje": "Pedido asignado"}
+
 
 @app.put("/pedidos/{orden_id}/quitar")
 def quitar_pedido(orden_id: str, x_admin_key: Optional[str] = Header(None)):
