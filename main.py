@@ -12,6 +12,7 @@ from security_core import (
 from datetime import datetime
 from fastapi import FastAPI, HTTPException, Header, Request
 from fastapi.responses import FileResponse, Response
+from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from typing import List, Optional
@@ -27,6 +28,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+os.makedirs("static", exist_ok=True)
+app.mount("/static", StaticFiles(directory="static"), name="static")
 
 
 CLAVE_SUPER_ADMIN = os.getenv("ADMIN_PASSWORD", "").strip()
@@ -443,7 +446,7 @@ def quitar_pedido(orden_id: str, x_admin_key: Optional[str] = Header(None)):
 @app.put("/pedidos/{orden_id}/estado/{nuevo_estado}")
 def cambiar_estado_pedido(orden_id: str, nuevo_estado: str):
     cursor = get_db().cursor()
-    cursor.execute("SELECT repartidor_id FROM pedidos WHERE orden_id = ?", (orden_id,))
+    cursor.execute("SELECT estado, repartidor_id FROM pedidos WHERE orden_id = ?", (orden_id,))
     ped = cursor.fetchone()
     if not ped:
         raise HTTPException(status_code=404, detail="Pedido no encontrado")
@@ -465,6 +468,10 @@ def cambiar_estado_pedido(orden_id: str, nuevo_estado: str):
                     cursor.execute("UPDATE repartidores SET disponible = 1 WHERE id = ?", (rep_id,))
     else:
         cursor.execute("UPDATE pedidos SET estado = ? WHERE orden_id = ?", (nuevo_estado, orden_id))
+    cursor.execute(
+        "INSERT INTO order_events (pedido_id, estado_anterior, estado_nuevo, actor, detalle, creado_en) VALUES (?, ?, ?, ?, ?, ?)",
+        (orden_id, ped["estado"], nuevo_estado, "repartidor_o_central", f"Cambio a {nuevo_estado}", ahora_ar_iso())
+    )
 
     return {"mensaje": f"Estado actualizado a {nuevo_estado}"}
 
@@ -517,3 +524,13 @@ def obtener_icono():
         return struct.pack("!I", len(data)) + tag + data + struct.pack("!I", zlib.crc32(tag + data) & 0xffffffff)
     png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack("!IIBBBBB", w, h, 8, 6, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
     return Response(content=png, media_type="image/png")
+@app.get("/pedidos/{orden_id}/eventos")
+def obtener_eventos_pedido(orden_id: str, x_admin_key: Optional[str] = Header(None)):
+    verificar_cualquier_admin(x_admin_key)
+    cursor = get_db().cursor()
+    cursor.execute(
+        "SELECT estado_anterior, estado_nuevo, actor, detalle, creado_en FROM order_events WHERE pedido_id = ? ORDER BY id ASC",
+        (orden_id,)
+    )
+    return {"orden_id": orden_id, "eventos": cursor.fetchall()}
+    
