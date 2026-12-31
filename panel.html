@@ -398,7 +398,7 @@ async function cargarDatos() {
             ctrl = `<div style="margin-top:8px; display:flex; gap:5px;"><select id="sel-${p.orden_id}" style="margin:0;padding:4px;width:auto;">${ops}</select><button class="btn-azul" style="padding:5px 8px;font-size:12px;" onclick="asignarManual('${p.orden_id}')">Asignar</button>${p.repartidor_id ? `<button class="btn-naranja" onclick="quitarPedido('${p.orden_id}')">Quitar</button>` : ''}</div>`;
         }
         return `<div class="pedido ${esEnt ? 'entregado' : ''} ${esPend ? 'pendiente' : ''}">
-            <div style="display:flex;justify-content:space-between;"><div>${tagFila}<strong>Orden #${p.orden_id}</strong></div><span class="badge">${p.estado}</span></div>
+            <div style="display:flex; justify-content:space-between;"><div>${tagFila}<strong>Orden #${p.orden_id}</strong><button onclick="verHistorialPedido('${p.orden_id}')" style="background:#475569; color:white; border:none; border-radius:4px; padding:3px 7px; font-size:11px; cursor:pointer; margin-left:6px;">📋 Historial</button></div><span class="badge">${p.estado}</span></div>
             <small>${p.fecha_creacion || ''} ${p.hora_creacion} ${p.hora_entrega ? '-> ' + p.hora_entrega : ''}</small><br>
             📍 ${p.sucursal} -> 🏠 <b>${p.direccion_cliente}</b> ${p.piso_depto ? `(${p.piso_depto})` : ''} ${p.telefono_cliente ? `| 📞 ${p.telefono_cliente}` : ''}<br>
             💵 Pago: $${p.tarifa_envio} | Propina: $${p.propina} | 🛵 <b>${p.repartidor_nombre || 'En fila de espera'}</b>${ctrl}
@@ -522,5 +522,6 @@ function mostrarConexionAPI() {
 }
 
 </script>
+<script src="/static/auditoria.js"></script>
 </body>
 </html>
