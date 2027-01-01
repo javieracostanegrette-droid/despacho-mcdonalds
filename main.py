@@ -368,7 +368,15 @@ async def recibir_pedido(request: Request, token: Optional[str] = None, x_admin_
     estado = "PENDIENTE"
 
     if libres:
-        mejor_rep = min(libres, key=lambda r: calcular_distancia(sucursal_lat, sucursal_lon, r["lat"], r["lon"]) if (r["lat"] is not None and r["lon"] is not None) else 999999)
+        def dist_segura(r):
+            try:
+                if not r["lat"] or not r["lon"] or not sucursal_lat or not sucursal_lon:
+                    return 999999
+                return calcular_distancia(float(sucursal_lat), float(sucursal_lon), float(r["lat"]), float(r["lon"]))
+            except Exception:
+                return 999999
+        mejor_rep = min(libres, key=dist_segura)
+
         rep_id = mejor_rep["id"]
         rep_nombre = f"{mejor_rep['nombre']} ({mejor_rep['vehiculo']})"
         estado = "ASIGNADO"
